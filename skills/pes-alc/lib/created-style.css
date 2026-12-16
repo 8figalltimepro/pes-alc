@@ -19,23 +19,6 @@ body { position: relative; }
 .traffic.inactive span { background: #7d7d80; box-shadow: none; }
 .mac-titlebar .win-title { position: absolute; left: 76px; right: 76px; text-align: center; font-size: var(--title-size); font-weight: var(--title-weight, 600); letter-spacing: .1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Windows Terminal-style tab/titlebar */
-.win-titlebar { height: var(--title-h); flex: none; position: relative; display: flex; align-items: flex-end; background: var(--titlebar-bg); color: var(--titlebar-fg); border-bottom: 1px solid var(--titlebar-border); }
-.win-tabs { height: 100%; flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding-left: 6px; overflow: hidden; }
-.win-tab { height: calc(var(--title-h) - 6px); min-width: 0; max-width: 152px; flex: 0 1 auto; display: flex; align-items: center; gap: 7px; padding: 0 8px 0 9px; border-radius: 6px 6px 0 0; font-family: inherit; font-size: var(--title-size); font-weight: var(--title-weight, 400); line-height: 1; white-space: nowrap; }
-.win-tab.inactive { background: var(--tab-inactive-bg); opacity: .88; }
-.win-tab.active { min-width: 152px; max-width: 245px; background: var(--tab-active-bg); color: var(--tab-active-fg); flex: 0 1 210px; }
-.win-tab .tab-glyph { flex: none; font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 10px; font-weight: 700; line-height: 1; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; background: var(--tab-glyph-bg, #1a1c20); color: #f5f5f5; letter-spacing: -1px; }
-.win-tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.win-tab-close { flex: none; margin-left: auto; opacity: .72; font-size: 13px; }
-.win-tab-plus, .win-tab-chevron { height: calc(var(--title-h) - 6px); display: flex; align-items: center; justify-content: center; flex: none; color: var(--titlebar-fg); opacity: .82; font-size: 16px; line-height: 1; }
-.win-tab-plus { width: 24px; }
-.win-tab-chevron { width: 18px; font-size: 11px; opacity: .66; }
-.win-controls { height: 100%; display: flex; flex: none; }
-.win-btn { width: 46px; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--titlebar-fg); opacity: .86; font-size: 12px; line-height: 1; }
-.win-btn.max { font-size: 11px; }
-.win-btn.close { font-size: 13px; }
-
 /* GNOME Terminal-style headerbar */
 .gnome-titlebar { height: var(--title-h); flex: none; display: flex; align-items: center; justify-content: center; background: var(--titlebar-bg); color: var(--titlebar-fg); border-bottom: 1px solid var(--titlebar-border); }
 .gnome-titlebar .win-title { position: absolute; left: 120px; right: 126px; text-align: center; font-weight: var(--title-weight, 600); font-size: var(--title-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

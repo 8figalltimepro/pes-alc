@@ -19,7 +19,7 @@ import {
 import { capabilitiesDarwin, captureTerminalDarwin, captureNativeDarwin } from './capture-darwin.js'
 import { capabilitiesLinux, captureTerminalLinux, captureNativeLinux } from './capture-linux.js'
 import { capabilitiesWin32, captureTerminalWin32, captureNativeWin32 } from './capture-win32.js'
-import { buildCreatedHtml, CREATED_RENDERER, canonicalCreatedTranscript, findHeadlessBrowser, freshCreatedSeed, normalizeCreatedSeed, normalizeCreatedStyle, planCreatedAppearance, planCreatedIdentity, renderCreatedTerminal } from './created.js'
+import { buildCreatedHtml, CREATED_RENDERER, CREATED_STYLES, canonicalCreatedTranscript, findHeadlessBrowser, freshCreatedSeed, normalizeCreatedSeed, normalizeCreatedStyle, planCreatedAppearance, planCreatedIdentity, renderCreatedTerminal } from './created.js'
 import { normalizeScreenshotPolicy, readLabSetup } from './setup.js'
 
 /** Manifest of every committed capture, keyed by lab-relative path. */
@@ -415,26 +415,26 @@ export async function captureCreated({ payload, labDir, stateDir, config = {} })
   const explicitTitle = typeof payload.title === 'string' ? payload.title.trim() : ''
 
   // One report look per lab: the first created capture fixes terminal style,
-  // theme/font, wallpaper, dpr, cursor and extra tabs. Later screenshots reuse
+  // base palette, font, wallpaper, dpr and cursor. Later screenshots reuse
   // it and vary only the crop and window centering.
   const identityFile = path.join(stateDir, 'created-appearance.json')
   let identity
   if (isFile(identityFile)) {
     const stored = readJson(identityFile)
-    if (stored === null || typeof stored !== 'object' || stored.version !== 2 || stored.identity === null || typeof stored.identity !== 'object' || typeof stored.identity.seed !== 'string') {
+    if (stored === null || typeof stored !== 'object' || stored.version !== 2 || stored.identity === null || typeof stored.identity !== 'object' || typeof stored.identity.seed !== 'string' || typeof stored.identity.style !== 'string' || !CREATED_STYLES.includes(stored.identity.style)) {
       throw new Error('The report look file ' + tilde(identityFile) + ' is unreadable or from an incompatible version. Restore it, or remove it to start a new created-screenshot look for this lab.')
     }
     identity = stored.identity
     if (requestedSeed !== undefined && requestedSeed !== identity.seed) {
       throw new Error('All created screenshots in this lab share the report look seed ' + identity.seed + '. Omit --seed or pass that same seed; only the crop and centering vary per screenshot. To start a new look, remove ' + tilde(identityFile) + '.')
     }
-    if (requestedStyle !== 'auto' && requestedStyle !== identity.chrome) {
-      throw new Error('All created screenshots in this lab share the ' + identity.chrome + ' window style. Omit --style or pass --style ' + identity.chrome + ' to keep the report consistent. To start a new look, remove ' + tilde(identityFile) + '.')
+    if (requestedStyle !== 'auto' && requestedStyle !== identity.chrome && requestedStyle !== identity.style) {
+      throw new Error('All created screenshots in this lab share the ' + identity.style + ' (' + identity.chrome + ') style. Omit --style or repeat --style ' + identity.style + ' / ' + identity.chrome + ' to keep the report consistent. To start a new look, remove ' + tilde(identityFile) + '.')
     }
   } else {
     const identitySeed = requestedSeed ?? freshCreatedSeed()
     identity = planCreatedIdentity({ seed: identitySeed, style: requestedStyle })
-    writeJson(identityFile, { version: 2, seed: identity.seed, chrome: identity.chrome, savedAt: nowIso(), identity })
+    writeJson(identityFile, { version: 2, seed: identity.seed, style: identity.style, chrome: identity.chrome, savedAt: nowIso(), identity })
   }
   const variationHint = typeof payload.name === 'string' && payload.name.trim() !== '' ? payload.name.trim() : ''
   const appearance = planCreatedAppearance({ text: canonical, title: explicitTitle, columns: grid.columns, rows: grid.rows, identity, variationHint })

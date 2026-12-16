@@ -90,13 +90,14 @@ capture terminal --command "<exact command>" --name <ledger path>
   Real terminal window capture (macOS Terminal.app, Linux X11, KDE Wayland, Windows PowerShell
   console). If unavailable, it returns text-only guidance. Under real-only this is the route.
 capture created --text-file <transcript.txt> --name <ledger path>
-                [--cols 120 --rows 30] [--title "..."] [--seed "<id>"] [--style auto|macos|windows|gnome]
-  Opt-in created terminal crop screenshot for a real transcript, allowed only when the setup
-  answer is created-allowed. The first capture in this lab fixes one report look (window style,
-  theme/font, cursor, dpr, scrollbar and bundled wallpaper) in .pes-alc/created-appearance.json;
-  later captures reuse it and vary only independent per-edge crops and off-centre placement.
-  --seed/--style set that look on first use (omit or repeat them later; conflicts are refused).
-  No dock, taskbar or menu bar is drawn. Renders via headless Chromium, records seed and appearance.
+                [--cols 120 --rows 30] [--title "..."] [--seed "<id>"] [--style auto|macos|gnome]
+  Opt-in created terminal crop for a real transcript, allowed only when setup's answer is
+  created-allowed. Exactly four base styles: mac-dark, mac-light, linux-dark, linux-light.
+  The first capture fixes one report look (style, base palette, font, cursor, dpr, wallpaper)
+  in .pes-alc/created-appearance.json; later captures reuse it and vary only per-edge crops
+  and off-centre placement. --seed/--style set the look on first use (omit/repeat later;
+  conflicts refused). No Windows style, fancy themes, dock, taskbar or menu bar.
+  Renders via headless Chromium, records the report-look seed and appearance.
 capture native --mode screen|window [--app <name>] --name <ledger path>
 capture commit --path <image> --name <ledger path> --source browser|computer|native|user|created
                [--note "..."] [--transcript-file <txt> --html-file <html> --title <text> --cols N --rows N]
@@ -585,7 +586,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
           const renderer = createdRendererInfo()
           lines.push('', 'Created screenshot renderer',
             `  ${renderer.ready ? `ready (${renderer.browser})` : 'not found yet - the HTML template is written and a harness browser tool can screenshot it'}`,
-            '  allowed by the user: use `pes-alc capture created --text-file <transcript.txt> --name <ledger path>` for terminal screenshots; the first capture fixes a shared report look and later captures vary only crop/centering.')
+            '  allowed by the user: use `pes-alc capture created --text-file <transcript.txt> --name <ledger path>` for terminal screenshots; the first capture fixes one of four Mac/Linux base report looks and later captures vary only crop/centering.')
         }
         return textResult(lines.filter(line => line !== '').join('\n'))
       }
@@ -813,7 +814,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
           if (policy === 'created-allowed') {
             lines.push(
               'Capture order - user ALLOWED faked/created terminal screenshots (use the created route for terminal shots):',
-              '1. pes-alc capture created --text-file <transcript.txt> --name <ledger path> [--cols 120 --rows 30] [--title "..."] [--seed "<id>"] [--style auto|macos|windows|gnome]  (most realistic created path: shared report look + per-shot crops, Chromium-rendered)',
+              '1. pes-alc capture created --text-file <transcript.txt> --name <ledger path> [--cols 120 --rows 30] [--title "..."] [--seed "<id>"] [--style auto|macos|gnome]  (most realistic created path: shared report look + per-shot crops, Chromium-rendered)',
               '2. A real capture is also valid: pes-alc capture terminal --command "<exact command>" --name <ledger path>  (when this machine is ready)',
               '3. Harness computer-use/browser screenshot of a real window or page, then pes-alc capture commit --path <file> --name <ledger path> --source computer|browser',
               '4. Only if none works: pes-alc manual, then ask the user for the screenshots, then pes-alc capture intake.',
@@ -880,7 +881,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
             `dimensions: ${record.width}x${record.height} (${formatBytes(record.bytes)})`,
             `terminal grid: ${record.grid?.columns ?? '?'}x${record.grid?.rows ?? '?'}`,
             `renderer: ${record.method}`,
-            `appearance: ${record.appearance?.chromeLabel ?? record.appearance?.chrome}; ${record.appearance?.theme?.label ?? record.appearance?.theme?.id}; ${record.appearance?.font?.id}; ${record.appearance?.framing} crop`,
+            `appearance: ${record.appearance?.styleLabel ?? record.appearance?.style ?? record.appearance?.chromeLabel}; ${record.appearance?.theme?.label ?? record.appearance?.theme?.id}; ${record.appearance?.font?.id}; ${record.appearance?.framing} crop`,
             `wallpaper: ${record.appearance?.wallpaper?.category} (${record.appearance?.wallpaper?.id}); seed: ${record.seed}`,
             `transcript: ${tilde(result.transcriptFile)}`,
             `report look: one shared look per lab (seed ${record.seed}; saved in .pes-alc/created-appearance.json); only crop and centering vary per screenshot`,

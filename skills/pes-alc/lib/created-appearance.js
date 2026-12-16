@@ -1,12 +1,12 @@
 /**
  * Seeded appearance planner for PES-ALC's opt-in created screenshots.
  *
- * One report look (window family, palette, font, metrics, cursor, wallpaper,
- * DPR, shadow, scrollbar, Windows tabs) is chosen from one seed and reused by
- * every capture in a lab. Per-capture variation changes only the independent
- * per-edge crops and window centering so screenshots from one report look like
- * one person's workflow. No desktop chrome (dock/taskbar/menu bar) is part of
- * the appearance. Closely related assets and palettes are bundled locally.
+ * Exactly four base styles are supported: mac-dark (macOS Terminal Pro),
+ * mac-light (macOS Terminal Basic), linux-dark (Linux base dark) and
+ * linux-light (Linux base light). All have solid backgrounds only. One report
+ * look is chosen from one seed and reused by every capture in a lab;
+ * per-capture variation changes only the independent per-edge crops and window
+ * centering. No desktop chrome (dock/taskbar/menu bar) is part of the look.
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { CREATED_THEMES } from './created-themes.js'
@@ -14,9 +14,16 @@ import { WALLPAPERS } from './created-wallpapers.js'
 
 export const CREATED_RENDERER = 'html-terminal-window-v2'
 export const CREATED_DEFAULT_GRID = { columns: 120, rows: 30 }
-export const CREATED_STYLES = ['windows', 'macos', 'gnome']
 
-const STYLE_WEIGHTS = { windows: 50, macos: 25, gnome: 25 }
+/** The only four created-screenshot styles. */
+export const CREATED_STYLES = ['mac-dark', 'mac-light', 'linux-dark', 'linux-light']
+
+const STYLES = {
+  'mac-dark': { chrome: 'macos', theme: 'terminal-pro', label: 'macOS Terminal — Pro base (dark)' },
+  'mac-light': { chrome: 'macos', theme: 'terminal-basic', label: 'macOS Terminal — Basic base (light)' },
+  'linux-dark': { chrome: 'gnome', theme: 'linux-base-dark', label: 'Linux Terminal — Ubuntu base (dark)' },
+  'linux-light': { chrome: 'gnome', theme: 'linux-base-light', label: 'Linux Terminal — base (light)' },
+}
 
 const FONTS = {
   macos: [
@@ -25,12 +32,6 @@ const FONTS = {
     { id: 'monaco', stack: 'Monaco, Menlo, "DejaVu Sans Mono", monospace', weight: 15, sizes: [12.5, 13.5] },
     { id: 'pt-mono', stack: '"PT Mono", Menlo, monospace', weight: 10, sizes: [13, 14] },
     { id: 'andale-mono', stack: '"Andale Mono", Menlo, monospace', weight: 5, sizes: [13, 13.5] },
-  ],
-  windows: [
-    { id: 'consolas', stack: 'Consolas, "Cascadia Mono", "Courier New", monospace', weight: 50, sizes: [13, 14.5] },
-    { id: 'cascadia-mono', stack: '"Cascadia Mono", Consolas, "Courier New", monospace', weight: 30, sizes: [13, 14.5] },
-    { id: 'courier-new', stack: '"Courier New", Consolas, monospace', weight: 12, sizes: [14, 15.5] },
-    { id: 'lucida-console', stack: '"Lucida Console", Consolas, monospace', weight: 8, sizes: [13, 14] },
   ],
   gnome: [
     { id: 'dejavu-sans-mono', stack: '"DejaVu Sans Mono", "Liberation Mono", monospace', weight: 40, sizes: [12.5, 14] },
@@ -41,29 +42,16 @@ const FONTS = {
 }
 
 const CHROME = {
-  windows: {
-    label: 'Windows Terminal-style window',
-    weight: STYLE_WEIGHTS.windows,
-    titleTemplates: ['Ubuntu', 'Ubuntu', 'Ubuntu', 'Debian'],
-    inactiveTitles: ['Ubuntu', 'Windows PowerShell', 'Command Prompt', 'Debian'],
-    titlebar: [36, 40],
-    radius: [4, 8],
-    dprs: [[1, 55], [1.25, 25], [1.5, 15], [2, 5]],
-  },
   macos: {
     label: 'macOS Terminal-style window',
-    weight: STYLE_WEIGHTS.macos,
     titleTemplates: ['ada — -zsh — {cols}×{rows}', '-zsh — {cols}×{rows}', 'ada@lab — -zsh — {cols}×{rows}', 'Terminal — {cols}×{rows}'],
-    inactiveTitles: [],
     titlebar: [28, 30],
     radius: [10, 12],
     dprs: [[2, 88], [1, 12]],
   },
   gnome: {
-    label: 'GNOME Terminal-style window',
-    weight: STYLE_WEIGHTS.gnome,
+    label: 'Linux GNOME Terminal-style window',
     titleTemplates: ['ada@lab: ~/dbms-lab', 'ada@lab: ~/dbms-lab', 'Terminal', 'ada@lab: ~/dbms-lab'],
-    inactiveTitles: [],
     titlebar: [38, 44],
     radius: [10, 12],
     dprs: [[1, 60], [2, 35], [1.25, 5]],
@@ -176,14 +164,14 @@ export function freshCreatedSeed() {
   return randomBytes(16).toString('hex')
 }
 
-/** Normalize the optional terminal window style; auto keeps random variety. */
+/** Normalize a style/family flag without allowing Windows or unknown looks. */
 export function normalizeCreatedStyle(value) {
   const text = String(value ?? '').trim().toLowerCase()
   if (text === '' || text === 'auto') return 'auto'
   if (['macos', 'mac', 'osx', 'darwin'].includes(text)) return 'macos'
-  if (['windows', 'win', 'win11', 'windows-11'].includes(text)) return 'windows'
-  if (['gnome', 'ubuntu', 'linux'].includes(text)) return 'gnome'
-  throw new Error('--style must be auto, macos, windows or gnome (default auto).')
+  if (['gnome', 'linux', 'ubuntu'].includes(text)) return 'gnome'
+  if (CREATED_STYLES.includes(text)) return text
+  throw new Error('--style must be auto, macos, gnome (linux), or one of the four styles: mac-dark, mac-light, linux-dark, linux-light.')
 }
 
 /** Canonical transcript used for rendering and seed hashing (LF endings, trailing newline). */
@@ -249,10 +237,11 @@ function pickWallpaper(rng) {
 
 /**
  * Plan the report-look identity shared by every created screenshot in one lab.
- * Terminal window style, theme, font, metrics, cursor, DPR, shadow, scrollbar,
- * wallpaper and Windows extra tabs live here; only crop and centering vary per
- * capture. The same seed reproduces the identity; --style overrides only the
- * window family without shifting any other draw.
+ * Exactly four looks are possible: mac-dark, mac-light, linux-dark, linux-light.
+ * Window titlebar style, base palette, font, metrics, cursor, DPR, shadow,
+ * scrollbar and wallpaper live here; only crop and centering vary per capture.
+ * --style may pin a family (macos/gnome) or one exact style id without changing
+ * any other draw.
  */
 export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
   const cleanSeed = normalizeCreatedSeed(seed) ?? 'default'
@@ -260,19 +249,22 @@ export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
   const key = [CREATED_RENDERER, 'identity', cleanSeed].join('\u0000')
   const rng = makeRng(key)
 
-  const styleIds = Object.keys(CHROME)
-  const drawnStyle = weightedPick(rng, styleIds, id => STYLE_WEIGHTS[id])
-  const chromeId = requestedStyle === 'auto' ? drawnStyle : requestedStyle
+  const styleIds = Object.keys(STYLES)
+  const styleRoll = rng.next()
+  const drawnIndex = Math.min(styleIds.length - 1, Math.floor(styleRoll * styleIds.length))
+  let styleId
+  if (requestedStyle === 'auto') {
+    styleId = styleIds[drawnIndex]
+  } else if (styleIds.includes(requestedStyle)) {
+    styleId = requestedStyle
+  } else {
+    const familyIds = styleIds.filter(id => STYLES[id].chrome === requestedStyle)
+    styleId = familyIds[drawnIndex % familyIds.length]
+  }
+  const styleDef = STYLES[styleId]
+  const chromeId = styleDef.chrome
   const chrome = CHROME[chromeId]
-
-  // Keep palette random but tone down the most OS-branded palette on other window families.
-  const themeAffinity = {
-    macos: { 'campbell-powershell': 0.35 },
-    windows: { 'ubuntu-aubergine': 0.55 },
-    gnome: { 'campbell-powershell': 0.45, 'terminal-basic': 0.6 },
-  }[chromeId] ?? {}
-  const themeRaw = weightedPick(rng, CREATED_THEMES, item => item.weight * (themeAffinity[item.id] ?? 1))
-  const theme = preparedTheme(themeRaw.id)
+  const theme = preparedTheme(styleDef.theme)
 
   const fontChoice = weightedPick(rng, FONTS[chromeId], item => item.weight)
   const fontSize = roundToHalf(rng.float(fontChoice.sizes[0], fontChoice.sizes[1]))
@@ -283,33 +275,18 @@ export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
   const padBottom = rng.int(10, 18)
   const titlebarHeight = rng.int(chrome.titlebar[0], chrome.titlebar[1])
   const radius = rng.int(chrome.radius[0], chrome.radius[1])
-  const titlebarWeight = chromeId === 'windows' ? rng.pick([400, 500]) : 600
+  const titlebarWeight = 600
   const dimOpacity = roundTo(rng.float(0.72, 0.8), 2)
 
-  // Cursor options respect the window family; a report uses one visible cursor style.
-  const cursorPool = chromeId === 'windows'
-    ? [{ id: 'block', weight: 50 }, { id: 'bar', weight: 25 }, { id: 'underline', weight: 25 }]
-    : [{ id: 'block', weight: 45 }, { id: 'bar', weight: 25 }, { id: 'underline', weight: 30 }]
-  const cursor = weightedPick(rng, cursorPool, item => item.weight).id
+  // A visible cursor only: block, bar or underline, valid for both families.
+  const cursor = weightedPick(rng, [
+    { id: 'block', weight: 45 }, { id: 'bar', weight: 25 }, { id: 'underline', weight: 30 },
+  ], item => item.weight).id
 
   const widthRatio = roundTo(rng.float(0.81, 0.90), 3)
   const aspect = weightedPick(rng, ASPECTS, item => item.weight).value
   const wallpaper = pickWallpaper(rng)
   const titleTemplate = rng.pick(chrome.titleTemplates)
-
-  // Extra Windows tabs are report-fixed. Avoid duplicating the default active title.
-  let extraTabs = []
-  if (chromeId === 'windows') {
-    const count = rng.pick([0, 1, 1, 2, 2, 3])
-    const activeDefault = titleTemplate.replace('{cols}', '120').replace('{rows}', '30')
-    const pool = chrome.inactiveTitles.filter(item => item !== activeDefault)
-    for (let index = 0; index < count && pool.length > 0; index += 1) {
-      const pick = rng.pick(pool)
-      extraTabs.push(pick)
-      pool.splice(pool.indexOf(pick), 1)
-    }
-  }
-
   const dpr = weightedPick(rng, chrome.dprs, entry => entry[1])[0]
   const shadow = {
     offsetY: rng.int(10, 20),
@@ -317,14 +294,17 @@ export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
     alpha: roundTo(rng.float(0.28, 0.42), 2),
     spread: rng.int(-4, 0),
   }
-  const scrollbar = chromeId === 'gnome' ? rng.chance(0.8) : (chromeId === 'windows' ? rng.chance(0.65) : rng.chance(0.35))
+  const scrollbar = chromeId === 'gnome' ? rng.chance(0.8) : rng.chance(0.35)
   const scrollbarThumb = roundTo(rng.float(0.2, 0.44), 2)
 
+  const identityFingerprint = createHash('sha256').update(key + '\u0000' + chromeId + '\u0000' + theme.id).digest('hex').slice(0, 12)
   return {
     version: 2,
     renderer: CREATED_RENDERER,
     seed: cleanSeed,
-    identityFingerprint: createHash('sha256').update(key + '\u0000' + chromeId).digest('hex').slice(0, 12),
+    identityFingerprint,
+    style: styleId,
+    styleLabel: styleDef.label,
     chrome: chromeId,
     chromeLabel: chrome.label,
     theme: { id: theme.id, label: theme.label, appearance: theme.appearance, bg: theme.bg, fg: theme.fg, cursor: theme.cursor },
@@ -338,19 +318,18 @@ export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
     focused: true,
     wallpaper,
     titleTemplate,
-    extraTabs,
     scrollbar, scrollbarThumb,
   }
 }
 
 /**
- * Plan one created screenshot. Identity (theme, font, window style, wallpaper,
- * metrics, dpr, cursor, scrollbar, extra tabs) comes from the report identity;
+ * Plan one created screenshot. Identity (style, base theme, font, window
+ * geometry, wallpaper, dpr, cursor, scrollbar) comes from the report identity;
  * only the per-edge crop and window centering are drawn fresh for this capture.
  */
 export function planCreatedAppearance({ text = '', title = '', columns = 120, rows = 30, seed = 'default', style = 'auto', identity = undefined, variationHint = '' } = {}) {
   const base = identity ?? planCreatedIdentity({ seed, style })
-  if (base === null || typeof base !== 'object' || base.version !== 2 || typeof base.seed !== 'string' || base.layout === undefined || base.theme === undefined || base.font === undefined || base.wallpaper === undefined) {
+  if (base === null || typeof base !== 'object' || base.version !== 2 || typeof base.seed !== 'string' || !CREATED_STYLES.includes(base.style) || base.layout === undefined || base.theme === undefined || base.font === undefined || base.wallpaper === undefined) {
     throw new Error('The stored report look is missing or from an incompatible version. Remove .pes-alc/created-appearance.json to start a new look.')
   }
   const cols = clampRound(Number(columns) || 120, 40, 300)
@@ -383,6 +362,8 @@ export function planCreatedAppearance({ text = '', title = '', columns = 120, ro
     seed: base.seed,
     grid: { columns: cols, rows: rowCount },
     identityFingerprint: base.identityFingerprint,
+    style: base.style,
+    styleLabel: base.styleLabel,
     chrome: base.chrome,
     chromeLabel: base.chromeLabel,
     framing: 'region',
@@ -397,7 +378,6 @@ export function planCreatedAppearance({ text = '', title = '', columns = 120, ro
     focused: base.focused ?? true,
     wallpaper: base.wallpaper,
     title: chosenTitle,
-    extraTabs: Array.isArray(base.extraTabs) ? [...base.extraTabs] : [],
     scrollbar: base.scrollbar,
     scrollbarThumb: base.scrollbarThumb,
   }
@@ -405,12 +385,12 @@ export function planCreatedAppearance({ text = '', title = '', columns = 120, ro
   // but not the label-only title (an explicit --title must not change the look).
   const fingerprintSource = {
     identityFingerprint: plan.identityFingerprint,
+    style: plan.style,
     chrome: plan.chrome,
     theme: plan.theme.id,
     font: plan.font,
     layout: plan.layout,
     cursor: plan.cursor,
-    extraTabs: plan.extraTabs,
     wallpaper: plan.wallpaper,
     scrollbar: plan.scrollbar,
     scrollbarThumb: plan.scrollbarThumb,

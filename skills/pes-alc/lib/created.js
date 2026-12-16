@@ -271,13 +271,6 @@ function titleBarMarkup(plan) {
   if (plan.chrome === 'macos') {
     return '<div class="titlebar mac-titlebar"><div class="traffic' + (plan.focused ? '' : ' inactive') + '"><span class="red"></span><span class="yellow"></span><span class="green"></span></div><div class="win-title">' + title + '</div></div>'
   }
-  if (plan.chrome === 'windows') {
-    const inactive = plan.extraTabs.map(name => '<div class="win-tab inactive"><span class="tab-glyph">&gt;_</span><span class="win-tab-label">' + escapeHtml(name) + '</span></div>').join('')
-    const tabs = inactive + '<div class="win-tab active"><span class="tab-glyph">&gt;_</span><span class="win-tab-label">' + title + '</span><span class="win-tab-close">×</span></div>' +
-      '<div class="win-tab-plus">+</div><div class="win-tab-chevron">⌄</div>'
-    const controls = '<div class="win-controls"><span class="win-btn min">─</span><span class="win-btn max">□</span><span class="win-btn close">✕</span></div>'
-    return '<div class="titlebar win-titlebar"><div class="win-tabs">' + tabs + '</div>' + controls + '</div>'
-  }
   return '<div class="titlebar gnome-titlebar"><span class="gnome-head-btn left">' + titleIcon('plus') + '</span><div class="win-title">' + title + '</div>' +
     '<div class="gnome-head-right"><span class="gnome-head-btn">' + titleIcon('menu') + '</span><span class="gnome-win-btn">─</span><span class="gnome-win-btn">□</span><span class="gnome-win-btn close">×</span></div></div>'
 }
@@ -345,7 +338,6 @@ function chromeColorsFor(chrome, theme) {
     tabGlyphBg: '#1b1d21',
   }
   if (chrome === 'macos') return { ...base, titlebarBg: light ? '#e8e8ea' : '#2c2c2e', titlebarFg: light ? '#1d1d1f' : '#f2f2f3', titlebarBorder: light ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.07)' }
-  if (chrome === 'windows') return { ...base, titlebarBg: light ? '#e5e6ea' : '#202124', titlebarFg: light ? '#1c1c20' : '#f0f0f2', titlebarBorder: light ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.07)' }
   return { ...base, titlebarBg: light ? '#e4e4e7' : '#303034', titlebarFg: light ? '#1f1f22' : '#f2f2f3', titlebarBorder: light ? 'rgba(0,0,0,.14)' : 'rgba(255,255,255,.07)' }
 }
 

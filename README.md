@@ -1,6 +1,6 @@
 # PES-ALC (PES Assignment & Lab Completer)
 
-PES-ALC helps AI agents complete PESuniversity labs and assignments by following the provided brief, step by step, without doing unnecessary extra work.
+PES-ALC helps AI agents complete PES university labs and assignments by following the provided brief, step by step, without doing unnecessary extra work.
 
 Just give it your assignment brief, and it takes care of the workflow: understanding the requirements, keeping track of exactly what needs to be done, executing the tasks, capturing screenshots of actual runs, and preparing a clean DOCX report.
 It works with any agent harness that reads Agent Skills and exposes a shell tool — Claude Code, Codex, Cursor, GitHub Copilot / VS Code, Gemini CLI, OpenCode, Cline, Roo Code, DeepSeek Harness and others — on macOS, Linux and Windows.
@@ -20,8 +20,9 @@ Invoke the skill explicitly with `/pes-alc` or “Use PES-ALC to complete the la
 ![alt text](images/terminal-screenshot.png)
 - **Reports:** `pes-alc report build` writes the DOCX named by the ledger. It also writes a PDF copy when LibreOffice is available; otherwise the DOCX is the final report. The DOCX uses Word default styles, A4, black text only, and no captions, labels or colours.
 - **Humanise Content:** every report chunk follows the method chosen at setup:
-  -  a manual cleverhumanizer.ai paste handoff (recommended to evade AI detection)
+  -  a manual [cleverhumanizer.ai](https://cleverhumanizer.ai/) paste handoff (recommended to evade AI detection)
   -  an automated local rewrite effort to humanise the writeups using the main agent
+  - Some typos are injected(impleted from [TypoGen](https://github.com/jeqcho/inject-typo)). strength is conservatively set
 
 CLI details and the full workflow are inside the skill: [cli.md](skills/pes-alc/references/cli.md), [workflow.md](skills/pes-alc/references/workflow.md), [screenshots.md](skills/pes-alc/references/screenshots.md), and [report-docx.md](skills/pes-alc/references/report-docx.md). Or run:
 

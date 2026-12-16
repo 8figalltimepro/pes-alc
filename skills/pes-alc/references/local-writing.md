@@ -180,6 +180,7 @@ owns the document structure; a chunk is prose only.
 2. Rewrite every chunk.
 3. `pes-alc prose lint --text-file .pes-alc/draft-j1.txt --id j1` on each draft. Fix all ERROR lines; fix warnings when easy.
 4. `pes-alc prose submit --mode local --json @.pes-alc/items.json` (`items` is `[{id, text}, ...]`).
+   Do not add typos to the draft yourself: an accepted local rewrite gets one automatic inject-typo type-noise pass (fresh random strength 0.007–0.013 per chunk, letters only) after validation.
 5. `pes-alc prose apply`, then `pes-alc report build`, then `pes-alc check`.
 6. The final message says which chunks were rewritten locally, and why.
 

@@ -5,6 +5,8 @@ Every report paragraph must be handled by the method the user chooses at setup. 
 - **manual** (best writing quality): the user opens cleverhumanizer.ai, pastes each chunk into the page, copies the "Result text", and sends it back. The workflow gives them one copy-ready chunk at a time, validates the returned text, and stores it.
 - **local** (fast, no site): the agent rewrites each chunk in the locked engineering-student voice and the linter checks it before storing it.
 
+After an accepted rewrite passes validation, PES-ALC automatically injects typographical noise into that chunk (see below). Do not add typos to drafts or pastes yourself.
+
 The method is confirmed at the start of the assignment together with the name, SRN and subject; setup also records the user's separate answer to "Are faked/created terminal screenshots allowed?" (the screenshot policy). A lab that has not confirmed setup cannot prepare prose. If the user changes their mind mid-run, ask once and update setup (`pes-alc setup ... --humanizer-mode ... --confirmed`).
 
 ## The loop
@@ -32,6 +34,10 @@ The method is confirmed at the start of the assignment together with the name, S
 
 3. `pes-alc prose apply`.
    Replaces the paragraphs in `.pes-alc/report.json` with the accepted text and records the method and the per-chunk provenance (manual paste or local). Paragraph count may change: that is the site's own paragraphing and is allowed for manual results.
+
+### Type noise after the rewrite
+
+Each accepted chunk (manual cleverhumanizer paste or local rewrite) gets one TypoGen type-noise pass **after** the rewrite has passed the fact/voice checks. The generator is a dependency-free JavaScript adaptation of [jeqcho/inject-typo](https://github.com/jeqcho/inject-typo) (MIT); its four error types and QWERTY-adjacency substitution rules follow upstream, while only ASCII letters are eligible so numbers, punctuation and other non-letter symbols remain exact for G5. For every chunk the CLI draws a fresh random strength between **0.007 and 0.013** (inclusive) and a fresh seed, stores the clean rewrite and the noisy result in `.pes-alc/prose.json` with that seed/strength, and never applies the noise twice when you re-prepare or re-apply. A candidate that would add a banned word or placeholder, add a local-voice lint error, or alter a leading `Q1.`/`1.` answer marker is redrawn. G12 checks the stored noise metadata and requires it to reproduce the final chunk. `prose apply` reports how many accepted chunks were noised.
 
 Then `pes-alc report build`.
 

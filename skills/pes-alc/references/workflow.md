@@ -48,7 +48,7 @@ Only the ledger's screenshot and figure entries. Follow [screenshots.md](screens
 
 ### 5. Prose method
 
-Every report paragraph and list item is handled by the method chosen at setup. PES-ALC never calls cleverhumanizer.ai itself. Follow [humanizer.md](humanizer.md): `pes-alc prose prepare`, then either the manual handoff (`--mode open`, relay, `--mode receive`, repeat) or the local rewrite (`pes-alc prose local`, rewrite, `pes-alc prose lint`, `pes-alc prose submit`), then `pes-alc prose apply`. Switching methods mid-run needs one user confirmation and a new `setup`.
+Every report paragraph and list item is handled by the method chosen at setup. PES-ALC never calls cleverhumanizer.ai itself. Follow [humanizer.md](humanizer.md): `pes-alc prose prepare`, then either the manual handoff (`--mode open`, relay, `--mode receive`, repeat) or the local rewrite (`pes-alc prose local`, rewrite, `pes-alc prose lint`, `pes-alc prose submit`), then `pes-alc prose apply`. Switching methods mid-run needs one user confirmation and a new `setup`. After each accepted rewrite passes validation, PES-ALC automatically applies one TypoGen type-noise pass to that chunk (fresh random strength 0.007–0.013, ASCII letters only; numbers and punctuation unchanged).
 
 ### 6. Report build
 
@@ -80,7 +80,7 @@ Every report paragraph and list item is handled by the method chosen at setup. P
 | G9 | Every asked question has an answer after its `Qn.` marker | Add the missing answer |
 | G10 | Word/page limits are respected | Cut prose |
 | G11 | Every quote still appears in the brief text | Re-run `pes-alc brief`, fix the quote |
-| G12 | Every prose chunk has a result from the chosen method (manual user paste or local rewrite) | `pes-alc prose prepare`, then `handoff` or `local`, then `apply` |
+| G12 | Every prose chunk has a result from the chosen method (manual user paste or local rewrite); accepted chunks carry reproducible inject-typo type-noise provenance | `pes-alc prose prepare`, then `handoff` or `local`, then `apply` |
 | G13 | Name, SRN, subject, prose method and screenshot policy are confirmed at setup | `pes-alc setup ... --screenshot-policy ... --confirmed` with the real values, method and screenshot answer |
 | G14 | Inputs scanned; unchanged since the scan; hidden findings decided by the user; delivered document clean | `pes-alc safety scan`, read `security.md`, ask the user, `pes-alc safety ack` |
 | G15 | The final report matches the current DOCX: a PDF copy when available (with pages), otherwise the DOCX hash itself | `pes-alc report build`; `pes-alc report pdf` if an explicit PDF re-conversion is needed |

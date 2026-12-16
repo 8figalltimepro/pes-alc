@@ -118,7 +118,8 @@ prose   prepare | handoff [--mode open|receive|status|cancel] [--limit N | --all
         | apply | status | revert --ids j1,j2
   Every report paragraph follows the method chosen at setup; PES-ALC never calls the
   humanizer site. manual: relay each handoff chunk verbatim and store the user's reply.
-  local: rewrite in the locked voice, lint, then submit.
+  local: rewrite in the locked voice, lint, then submit. After an accepted local or manual
+  rewrite, inject-typo type noise is applied chunk by chunk at a random strength of 0.007–0.013.
 
 manual  Write manual_steps.md only when the ledger has user steps or a capture truly failed.
 
@@ -1132,8 +1133,12 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
           if (result.accepted - result.manualChunks - result.localChunks > 0) counts.push(`${result.accepted - result.manualChunks - result.localChunks} other/legacy`)
           if (result.manualChunks > 0) counts.push(`${result.manualChunks} user paste`)
           if (result.localChunks > 0) counts.push(`${result.localChunks} local rewrite`)
+          const typeNoiseLine = result.accepted > 0
+            ? `Type noise: inject-typo applied to ${result.noiseChunks}/${result.accepted} accepted chunk(s) at per-chunk strengths ${result.typeNoise?.range?.min}–${result.typeNoise?.range?.max}.`
+            : undefined
           return textResult([
             `Applied ${result.accepted} humanized chunk(s) to ${tilde(path.join(stateDir, 'report.json'))}${counts.length > 0 ? ` (${counts.join(', ')})` : ''}.`,
+            ...(typeNoiseLine === undefined ? [] : [typeNoiseLine]),
             'Next: run `pes-alc report build`, then `pes-alc check`.',
           ].join('\n'))
         }
@@ -1149,6 +1154,8 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
               lines.push(`- ${entry.job.id}: ${entry.job.status}${entry.verdict.errors.length > 0 ? ` (${entry.verdict.errors.join('; ')})` : ''}`)
               for (const warning of entry.verdict.warnings) lines.push(`  warning: ${warning}`)
             }
+            const noiseCount = result.results.filter(entry => entry.job.typeNoise !== undefined).length
+            if (noiseCount > 0) lines.push('', `Type noise: inject-typo applied to ${noiseCount} accepted chunk(s) at random strength 0.007–0.013.`)
             lines.push('', `Progress: ${result.summary.done}/${result.summary.total} marked humanized (${result.summary.manual ?? 0} user paste, ${result.summary.local_humanized ?? 0} local).`)
             if (result.summary.pending > 0) lines.push(`Pending: ${result.summary.pending}. Fix the errors above and submit again, or continue with the next step.`)
             const allAccepted = result.results.every(entry => entry.job.status === 'humanized')
@@ -1164,6 +1171,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
             ...result.verdict.warnings.map(warning => `- warning: ${warning}`),
             '',
             `Progress: ${result.summary.done}/${result.summary.total} humanized (${result.summary.manual ?? 0} user paste, ${result.summary.local_humanized ?? 0} local).`,
+            ...(result.job.typeNoise === undefined ? [] : [`Type noise: inject-typo strength ${result.job.typeNoise.strength} (seed ${result.job.typeNoise.seed}).`]),
           ]
           if (result.job.status === 'pending') lines.push('', 'Fix the errors and submit this chunk again. For punctuation and vocabulary problems, run `pes-alc prose lint --text-file <draft>` on the draft first.')
           return textResult(lines.join('\n'), result.job.status === 'humanized' ? {} : { ok: false })

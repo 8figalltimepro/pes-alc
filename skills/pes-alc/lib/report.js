@@ -74,7 +74,7 @@ function normalizeBlock(block, index) {
       const items = Array.isArray(block.items) ? block.items.map(item => requireText(item, `${where}.items[]`)) : null
       if (items === null || items.length === 0) throw new SpecError(`${where}.items must be a non-empty array of strings`)
       const ordered = block.ordered === true
-      return { type, ordered, items }
+      return { type, ordered, items, ...(block.humanized === true ? { humanized: true } : {}) }
     }
     case 'table': {
       const header = Array.isArray(block.header) ? block.header.map(cell => String(cell ?? '')) : []

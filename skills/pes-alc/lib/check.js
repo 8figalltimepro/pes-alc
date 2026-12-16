@@ -17,39 +17,13 @@ import {
   scanText, summariseFindings, unresolvedFindings, verifyInputsCurrent,
 } from './injection.js'
 import { verifyReportOutput } from './report-output.js'
-import { readProseState, summarise } from './prose.js'
+import { styleViolations, placeholderViolations } from './style-rules.js'
+import { hasValidTypeNoise, readProseState, summarise } from './prose.js'
 import { isSetupConfirmed, normalizeMethod, normalizeScreenshotPolicy, readLabSetup, setupGaps } from './setup.js'
 import { readShots } from './capture.js'
 import {
   isFile, numericTokens, readBuffer, readJson, readText, sha256, tilde, writeJson, writeText,
 } from './util.js'
-
-/** Banned words and phrases from the house style. */
-const BANNED = [
-  'delve', 'tapestry', 'testament', 'leverage', 'utilize', 'utilise', 'harness', 'foster', 'facilitate',
-  'streamline', 'seamless', 'seamlessly', 'robust', 'comprehensive', 'crucial', 'pivotal', 'vital',
-  'paramount', 'holistic', 'cutting-edge', 'game-changer', 'revolutionary', 'transformative', 'elevate',
-  'empower', 'unlock', 'unleash', 'navigate', 'embark', 'journey', 'ecosystem', 'multifaceted', 'nuanced',
-  'intricate', 'meticulous', 'vibrant', 'myriad', 'plethora', 'underscore', 'showcase', 'commendable',
-  'endeavor', 'ensure', 'enhance', 'optimal', 'moreover', 'furthermore', 'additionally', 'consequently',
-  'thus', 'hence', 'nevertheless', 'significant', 'fundamental', 'paradigm', 'synergy', 'state-of-the-art',
-  'best-in-class', 'world-class', 'innovative', 'unprecedented', 'realm', 'landscape', 'in order to',
-]
-
-/** Boilerplate openers and closers that mark padding. */
-const BOILERPLATE = [
-  'in this report', 'this report aims', 'this report will', 'in this section', 'in this lab, we learned',
-  'it is important to note', 'it is worth noting', 'it is worth mentioning', 'as we can see',
-  'it can be seen', 'it is clear that', 'in conclusion', "let's dive", 'plays a crucial role',
-  'when it comes to', 'a wide range of', 'the world of',
-]
-
-/** Placeholder patterns that must never reach a delivered file. */
-const PLACEHOLDERS = [
-  /\bTODO\b/, /\bTBD\b/, /\bFIXME\b/, /\bXXX\b/, /\[insert/i, /lorem ipsum/i, /your name/i,
-  /\bFigure X\b/, /\bTable X\b/, /\bName:\s*_/, /\bSRN:\s*_/, /\bundefined\b/, /\bNaN\b/, /\?\?/,
-  /\[(?:PICTURE|IMAGE|PHOTO|FIGURE|GRAPH|CHART|DIAGRAM|TABLE|ILLUSTRATION|SCREENSHOT)\]/i,
-]
 
 /** Doc-like files that are deliverables only when the ledger asks for them. */
 const DOC_EXTENSIONS = new Set(['.docx', '.pdf', '.tex', '.md', '.txt', '.zip', '.rtf', '.odt', '.pptx', '.xlsx'])
@@ -60,21 +34,6 @@ const CODE_EXTENSIONS = new Set(['.py', '.c', '.h', '.cpp', '.java', '.js', '.ts
 /** Normalize a heading or section title for comparison. */
 function normalizeTitle(text) {
   return String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[.:;,]+$/, '')
-}
-
-/** Find banned words and boilerplate in prose, returning quoted contexts. */
-function styleViolations(text) {
-  const found = []
-  const lower = String(text).toLowerCase()
-  for (const phrase of [...BANNED, ...BOILERPLATE]) {
-    const pattern = new RegExp(`(^|[^a-z])${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`, 'g')
-    let match
-    while ((match = pattern.exec(lower)) !== null) {
-      const start = Math.max(0, match.index - 40)
-      found.push({ phrase, context: String(text).slice(start, match.index + phrase.length + 40).replace(/\s+/g, ' ') })
-    }
-  }
-  return found
 }
 
 /** Numbers that deserve provenance checking: decimals and four-plus digits. */
@@ -374,11 +333,7 @@ export function runGate(options) {
       mark('G6', 'Document uses plain default styles and black text', unexpectedStyles.length === 0 && badMetadata.length === 0 && colored.length === 0)
 
       // G4 - placeholders and identity lines.
-      const placeholders = []
-      for (const pattern of PLACEHOLDERS) {
-        const match = inspected.text.match(pattern)
-        if (match !== null) placeholders.push(match[0])
-      }
+      const placeholders = placeholderViolations(inspected.text)
       if (placeholders.length > 0) addError('G4', `Placeholder text is still in the report: ${[...new Set(placeholders)].join(', ')}`)
       if (String(identity.name ?? '').trim() !== '' && !inspected.text.includes(`Student Name: ${String(identity.name).trim()}`)) {
         addError('G4', 'The title block does not show the configured student name.')
@@ -523,7 +478,27 @@ export function runGate(options) {
       const humanizerLabel = engineCounts.length > 0
         ? `Every prose chunk has a humanized result (${engineCounts.join(' + ')})`
         : 'Every prose chunk went through the humanizer'
-      mark('G12', humanizerLabel, outstanding === 0 && summary.fallback === 0, `${summary.done}/${summary.total} done${engineCounts.length > 0 ? `, ${engineCounts.join(', ')}` : ''}`)
+      const acceptedJobs = proseState.jobs.filter(job => ['humanized', 'local_humanized', 'cached'].includes(job.status) && typeof job.result === 'string')
+      const missingNoise = acceptedJobs.filter(job => !hasValidTypeNoise(job))
+      if (missingNoise.length > 0) {
+        addError('G12', `${missingNoise.length} accepted prose chunk(s) lack valid reproducible inject-typo type-noise provenance. Run \`pes-alc prose apply\` (or \`prepare\`) so each accepted chunk gets its type-noise pass, then rebuild the report.`)
+      }
+      const history = Array.isArray(reportSpec?.humanizer?.jobs) ? reportSpec.humanizer.jobs : []
+      const acceptedIds = new Set(acceptedJobs.map(job => job.id))
+      const historyIssues = []
+      for (const job of acceptedJobs) {
+        const entry = history.find(item => item !== null && typeof item === 'object' && item.id === job.id)
+        if (entry === undefined) historyIssues.push(`${job.id}: missing from report history`)
+        else if (entry.status !== job.status || JSON.stringify(entry.typeNoise) !== JSON.stringify(job.typeNoise)) historyIssues.push(`${job.id}: report history differs from prose state`)
+      }
+      for (const entry of history) {
+        if (entry === null || typeof entry !== 'object') continue
+        if (['humanized', 'local_humanized', 'cached'].includes(entry.status) && !acceptedIds.has(entry.id)) historyIssues.push(`${entry.id}: report history has no accepted prose-state job`)
+      }
+      if (historyIssues.length > 0) {
+        addError('G12', `${historyIssues.length} applied report chunk(s) lack valid reproducible inject-typo type-noise provenance. Re-run \`pes-alc prose apply\` on the existing report to migrate it once; then rebuild the report.`)
+      }
+      mark('G12', humanizerLabel, outstanding === 0 && summary.fallback === 0 && missingNoise.length === 0 && historyIssues.length === 0, `${summary.done}/${summary.total} done${engineCounts.length > 0 ? `, ${engineCounts.join(', ')}` : ''}`)
     }
   }
 

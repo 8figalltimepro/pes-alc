@@ -48,10 +48,10 @@ The document must look like a plain Word file a student typed, and nothing more.
 - **Every character is black.** Headings too. No blue, no grey, no colour anywhere.
 - Word default styles only: Normal (Calibri 11 pt), Title, Heading 1–3, List Paragraph, Table Grid, and
   a monospace code paragraph.
-- A4 page, 1 inch margins, one page number at the bottom centre.
+- A4 page, 1 inch margins, no page numbers.
 - No captions, labels, or numbers for images and tables. Never write "Figure 1", "Table 2", or a title
   line above or below a picture or table. Put an image in the document as it is.
-- No table of contents, cover page, headers, footers with text, shading, borders, colours, text boxes,
+- No table of contents, cover page, headers or footers, shading, borders, colours, text boxes,
   columns, or WordArt.
 - No manual page breaks unless the brief asks for one.
 - Tables: header row plus rows; numbers exactly as printed by the program; units in the header.
@@ -67,7 +67,7 @@ Appendix heading that the brief did not name. Those are writing habits, not requ
 
 ## Title block
 
-The `identity` block prints, one per line and only when the value exists:
+The title and the `identity` lines are **left-aligned**, not centered. The `identity` block prints, one per line and only when the value exists:
 
 ```
 Student Name: <name>

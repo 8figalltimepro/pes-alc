@@ -12,6 +12,7 @@
  */
 import path from 'node:path'
 import { lintLocalStyle } from './local-humanize.js'
+import { applyChunkTypoNoise, noiseIsAcceptable, TYPO_NOISE_ENGINE, TYPO_STRENGTH_MAX, TYPO_STRENGTH_MIN, verifyChunkTypoNoise } from './typo-noise.js'
 import {
   ensureDir, groupByWords, missingTokens, normalizeDashes, nowIso, numericTokens,
   readJson, sentences, sha256, stableStringify, wordCount, writeJson,
@@ -34,6 +35,26 @@ const HEADING_WORDS = /^(introduction|method|methods|methodology|results?|discus
 
 /** Bracketed media placeholders a rewriter can emit; they are never real prose. */
 const MEDIA_TOKEN = /\[(?:PICTURE|IMAGE|PHOTO|FIGURE|GRAPH|CHART|DIAGRAM|TABLE|ILLUSTRATION|SCREENSHOT|CODE)\]/gi
+
+/** Apply one safe, fresh type-noise pass to an accepted job and attach its provenance. */
+function applyAcceptedTypeNoise(job, cleanText, mode = 'manual') {
+  const clean = String(cleanText ?? '')
+  for (let attempt = 0; attempt < 64; attempt += 1) {
+    const candidate = applyChunkTypoNoise(clean)
+    if (!noiseIsAcceptable(clean, candidate.result, mode)) continue
+    job.cleanResult = clean
+    job.result = candidate.result
+    job.typeNoise = candidate.noise
+    return job
+  }
+  throw new Error('Could not generate a safe inject-typo pass for this chunk. Retry the rewrite and check it for banned words.')
+}
+
+/** True when an accepted job has reproducible type-noise provenance for its final result. */
+export function hasValidTypeNoise(job) {
+  if (job === null || typeof job !== 'object') return false
+  return verifyChunkTypoNoise(job.cleanResult, job.result, job.typeNoise)
+}
 
 /** Read the prose state, or `undefined`. */
 export function readProseState(stateDir) {
@@ -125,6 +146,10 @@ export function planJobs(spec, options = {}) {
       continue
     }
     if (block.type === 'list') {
+      if (block.humanized === true) {
+        flushRun()
+        continue
+      }
       const items = block.items.map(item => String(item).trim()).filter(item => item !== '')
       const total = items.reduce((sum, item) => sum + wordCount(item), 0)
       if (total <= chunkWords) {
@@ -190,7 +215,27 @@ export function prepareProse({ stateDir, spec, options = {} }) {
   const chunkWords = clampChunkWords(options.chunkWords)
   const method = options.method === 'local' ? 'local' : options.method === 'manual' ? 'manual' : undefined
   const previous = readProseState(stateDir)
-  const plan = planJobs(spec, { chunkWords })
+  const workingBlocks = spec.blocks.map(block => ({ ...block }))
+  let preservedAccepted = []
+  if (previous !== undefined && (previous.jobs ?? []).some(job => ['humanized', 'cached', 'local_humanized'].includes(job.status) && typeof job.result === 'string')) {
+    // An already-applied report can be recognised by its accepted job outputs
+    // appearing verbatim in report.json. This works for old paragraph and list
+    // reports (before list blocks carried a humanized flag) and for reports
+    // that have new pending blocks after the applied ones. Re-anchor those jobs
+    // and let planJobs skip their covered blocks.
+    const probe = JSON.parse(JSON.stringify(previous))
+    if (reconcileAppliedProse(probe, spec)) {
+      preservedAccepted = probe.jobs.filter(job => ['humanized', 'cached', 'local_humanized'].includes(job.status) && typeof job.result === 'string')
+      for (const job of preservedAccepted) {
+        for (const index of job.blockIndexes ?? []) {
+          const block = workingBlocks[index]
+          if (block !== undefined && (block.type === 'paragraph' || block.type === 'list')) block.humanized = true
+        }
+      }
+    }
+  }
+  const plan = planJobs({ ...spec, blocks: workingBlocks }, { chunkWords })
+  const actualSpecHash = sha256(stableStringify(spec.blocks))
   const kept = new Map()
   if (previous !== undefined) {
     for (const job of previous.jobs ?? []) {
@@ -198,12 +243,12 @@ export function prepareProse({ stateDir, spec, options = {} }) {
     }
   }
   let reused = 0
-  const jobs = plan.jobs.map((job) => {
+  const plannedJobs = plan.jobs.map((job) => {
     const sourceHash = sha256(job.source)
     const old = kept.get(sourceHash)
     if (old !== undefined && ['humanized', 'cached', 'local_humanized'].includes(old.status) && typeof old.result === 'string') {
       reused += 1
-      return {
+      const reusedJob = {
         ...job,
         sourceHash,
         status: old.status,
@@ -218,9 +263,42 @@ export function prepareProse({ stateDir, spec, options = {} }) {
         ...(old.note !== undefined ? { note: old.note } : {}),
         ...(old.style !== undefined ? { style: old.style } : {}),
       }
+      if (hasValidTypeNoise(old)) {
+        reusedJob.cleanResult = old.cleanResult
+        reusedJob.typeNoise = old.typeNoise
+      } else {
+        // Legacy accepted chunks (or stale noise metadata) get their one type-noise
+        // pass when first reused, exactly like a newly accepted rewrite.
+        applyAcceptedTypeNoise(reusedJob, typeof old.cleanResult === 'string' ? old.cleanResult : old.result, old.status === 'local_humanized' ? 'local' : 'manual')
+      }
+      return reusedJob
     }
     return { ...job, sourceHash, attempts: 0 }
   })
+  const preservedJobs = preservedAccepted.map(job => {
+    reused += 1
+    if (!hasValidTypeNoise(job)) {
+      applyAcceptedTypeNoise(job, typeof job.cleanResult === 'string' ? job.cleanResult : job.result, job.status === 'local_humanized' ? 'local' : 'manual')
+    }
+    return job
+  })
+  // Preserved applied jobs keep their historical IDs. Number every newly
+  // planned pending job above the highest preserved ID so a new chunk can
+  // never collide with old accepted provenance or make submitProse target an
+  // already-applied job.
+  const usedIds = new Set(preservedJobs.map(job => job.id))
+  let nextIdNumber = 1
+  for (const id of usedIds) {
+    const match = /^j(\d+)$/.exec(String(id ?? ''))
+    if (match !== null) nextIdNumber = Math.max(nextIdNumber, Number(match[1]) + 1)
+  }
+  for (const job of plannedJobs) {
+    while (usedIds.has(`j${nextIdNumber}`)) nextIdNumber += 1
+    job.id = `j${nextIdNumber}`
+    usedIds.add(job.id)
+    nextIdNumber += 1
+  }
+  const jobs = [...preservedJobs, ...plannedJobs].sort((a, b) => (a.blockIndexes?.[0] ?? 0) - (b.blockIndexes?.[0] ?? 0))
   const effectiveMethod = method ?? previous?.humanizer?.method
   // The manual paste has a 30-word minimum, so very short chunks are recorded
   // as short sections now instead of blocking the flow later. Local rewriting
@@ -251,7 +329,7 @@ export function prepareProse({ stateDir, spec, options = {} }) {
     version: 1,
     createdAt: previous?.createdAt ?? nowIso(),
     updatedAt: nowIso(),
-    specHash: plan.specHash,
+    specHash: actualSpecHash,
     humanizer,
     jobs,
   }
@@ -335,12 +413,62 @@ export function resultBlocks(job) {
     .filter(paragraph => paragraph !== '')
   if (job.kind === 'list') {
     const expected = job.units.reduce((sum, unit) => sum + (unit.itemCount ?? 0), 0)
-    if (paragraphs.length === expected) return [{ type: 'list', ordered: job.ordered === true, items: paragraphs }]
+    if (paragraphs.length === expected) return [{ type: 'list', ordered: job.ordered === true, items: paragraphs, humanized: true }]
     const lines = String(job.result).split('\n').map(line => line.trim()).filter(Boolean)
-    if (lines.length === expected) return [{ type: 'list', ordered: job.ordered === true, items: lines }]
+    if (lines.length === expected) return [{ type: 'list', ordered: job.ordered === true, items: lines, humanized: true }]
     return [{ type: 'paragraph', text: paragraphs.join('\n\n'), humanized: true }]
   }
   return paragraphs.map(text => ({ type: 'paragraph', text, humanized: true }))
+}
+
+function sameResultBlock(block, expected) {
+  if (block === null || block === undefined || block.type !== expected.type) return false
+  if (expected.type === 'paragraph') return String(block.text) === String(expected.text)
+  if (expected.type === 'list') {
+    return block.ordered === expected.ordered && Array.isArray(block.items) && Array.isArray(expected.items) &&
+      block.items.length === expected.items.length && block.items.every((item, index) => String(item) === String(expected.items[index]))
+  }
+  return false
+}
+
+/**
+ * Recognise a report that was already applied by an older PES-ALC (so its
+ * report.json no longer matches the pre-apply specHash) and re-anchor the
+ * accepted jobs to their current humanized blocks. This lets apply migrate
+ * legacy accepted chunks to type-noise provenance without asking the user to
+ * re-humanize prose that is already delivered.
+ */
+function reconcileAppliedProse(state, spec) {
+  const accepted = state.jobs.filter(job => ['humanized', 'local_humanized', 'cached'].includes(job.status) && typeof job.result === 'string')
+  if (accepted.length === 0) return false
+  const ordered = [...accepted].sort((a, b) => (a.blockIndexes?.[0] ?? Number.MAX_SAFE_INTEGER) - (b.blockIndexes?.[0] ?? Number.MAX_SAFE_INTEGER))
+  const claimed = new Set()
+  let cursor = 0
+  for (const job of ordered) {
+    if (!Array.isArray(job.blockIndexes) || job.blockIndexes.length === 0) return false
+    const expected = resultBlocks(job)
+    let found = -1
+    for (let start = cursor; start + expected.length <= spec.blocks.length; start += 1) {
+      if (expected.every((block, offset) => sameResultBlock(spec.blocks[start + offset], block))) { found = start; break }
+    }
+    if (found < 0) return false
+    job.blockIndexes = expected.map((_, offset) => found + offset)
+    for (let offset = 0; offset < expected.length; offset += 1) claimed.add(found + offset)
+    cursor = found + expected.length
+  }
+  for (let index = 0; index < spec.blocks.length; index += 1) {
+    if (spec.blocks[index].type === 'paragraph' && spec.blocks[index].humanized === true && !claimed.has(index)) return false
+  }
+  return true
+}
+
+function reconcileAppliedReport(state, spec, reportFile) {
+  const stored = readJson(reportFile, undefined)
+  const appliedAt = spec.humanizer?.appliedAt ?? stored?.humanizer?.appliedAt
+  if (typeof appliedAt !== 'string') return false
+  if (!reconcileAppliedProse(state, spec)) return false
+  state.specHash = sha256(stableStringify(spec.blocks))
+  return true
 }
 
 /**
@@ -351,9 +479,29 @@ export function applyProse({ stateDir, reportFile, spec }) {
   const state = readProseState(stateDir)
   if (state === undefined) throw new Error('No prose state yet. Run `pes-alc prose prepare` first.')
   if (state.specHash !== sha256(stableStringify(spec.blocks))) {
-    throw new Error('report.json changed since prose prepare. Run `pes-alc prose prepare` again, then apply.')
+    if (!reconcileAppliedReport(state, spec, reportFile)) {
+      throw new Error('report.json changed since prose prepare. Run `pes-alc prose prepare` again, then apply.')
+    }
+    writeProseState(stateDir, state)
   }
   const accepted = state.jobs.filter(job => ['humanized', 'local_humanized', 'cached'].includes(job.status) && typeof job.result === 'string')
+  let migratedNoise = 0
+  for (const job of accepted) {
+    if (hasValidTypeNoise(job)) continue
+    // Legacy accepted state (or missing/stale metadata) gets one safe pass before
+    // apply, so every accepted chunk delivered to the report has reproducible noise.
+    applyAcceptedTypeNoise(job, typeof job.cleanResult === 'string' ? job.cleanResult : job.result, job.status === 'local_humanized' ? 'local' : 'manual')
+    migratedNoise += 1
+  }
+  if (migratedNoise > 0) writeProseState(stateDir, state)
+  const noisedJobs = accepted.filter(job => hasValidTypeNoise(job))
+  const typeNoiseSummary = {
+    generator: TYPO_NOISE_ENGINE,
+    version: noisedJobs[0]?.typeNoise?.version,
+    range: { min: TYPO_STRENGTH_MIN, max: TYPO_STRENGTH_MAX },
+    chunks: noisedJobs.length,
+    skipped: accepted.length - noisedJobs.length,
+  }
   const replacements = new Map()
   for (const job of accepted) {
     const first = job.blockIndexes[0]
@@ -393,6 +541,7 @@ export function applyProse({ stateDir, reportFile, spec }) {
       apiChunks,
       manualChunks,
       localChunks,
+      typeNoise: typeNoiseSummary,
       ...(state.humanizer?.siteUnavailable !== undefined ? { siteUnavailable: state.humanizer.siteUnavailable } : {}),
       ...(state.humanizer?.localFallback !== undefined ? { localFallback: state.humanizer.localFallback } : {}),
       jobs: state.jobs.map(job => ({
@@ -402,6 +551,7 @@ export function applyProse({ stateDir, reportFile, spec }) {
         words: job.words,
         engine: job.engine,
         ...(job.via === 'user-paste' ? { via: job.via } : {}),
+        ...(job.typeNoise !== undefined ? { typeNoise: job.typeNoise } : {}),
       })),
     },
   }
@@ -412,10 +562,11 @@ export function applyProse({ stateDir, reportFile, spec }) {
     apiChunks,
     manualChunks,
     localChunks,
+    typeNoise: typeNoiseSummary,
     fallbacks: state.jobs.filter(job => job.status === 'fallback').map(job => ({ id: job.id, section: job.section, error: job.error })),
     skippedShort: state.jobs.filter(job => job.status === 'skipped_short').map(job => ({ id: job.id, words: job.words })),
   })
-  return { report: next, summary: summarise(state), accepted: accepted.length, manualChunks, localChunks }
+  return { report: next, summary: summarise(state), accepted: accepted.length, manualChunks, localChunks, noiseChunks: noisedJobs.length, typeNoise: typeNoiseSummary }
 }
 
 /**
@@ -458,6 +609,8 @@ export function revertProse({ stateDir, reportFile, spec, ids }) {
     delete job.via
     delete job.manual
     delete job.style
+    delete job.cleanResult
+    delete job.typeNoise
     job.at = nowIso()
   }
   const rebuilt = blocks.filter(block => block !== undefined)
@@ -549,9 +702,11 @@ export function submitProse({ stateDir, id, text, mode = 'manual', via, keepPend
   job.attempts = (job.attempts ?? 0) + 1
   job.at = nowIso()
   job.validation = verdict
+  delete job.cleanResult
+  delete job.typeNoise
   if (verdict.ok) {
+    applyAcceptedTypeNoise(job, cleaned, mode === 'local' ? 'local' : 'manual')
     job.status = mode === 'local' ? 'local_humanized' : 'humanized'
-    job.result = cleaned
     job.engine = mode === 'local'
       ? 'agent-local'
       : via === 'user-paste' ? 'cleverhumanizer.ai (user paste)' : 'cleverhumanizer.ai'

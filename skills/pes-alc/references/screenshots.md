@@ -1,0 +1,124 @@
+# Screenshots
+
+Only take screenshots the ledger lists. If the brief asks for one screenshot, produce one.
+
+## The user decides: real-only or created-allowed
+
+At setup, ask the user explicitly: **"Are faked/created terminal screenshots allowed?"** Record their answer as `screenshotPolicy` in `.pes-alc/identity.json` (the CLI flag is `--screenshot-policy`). Never choose or default the answer.
+
+| Answer | Policy | What may be delivered |
+|---|---|---|
+| **No** | `real-only` | A real capture only: pixels of an actual terminal window, application window or screen, or a real harness browser/computer-use screenshot. Never render, draw or generate an image. Follow the real-capture ladder below. |
+| **Yes** | `created-allowed` | For a terminal screenshot, use the created route below: a high-fidelity terminal-window image rendered from the transcript by a real browser engine, using the same OS-independent HTML/Chromium renderer. A real capture is also valid. Provenance says `source: created`, never a real-capture source. |
+
+G7 enforces the answer: a committed image with `source: "created"` fails while the setup answer is not `created-allowed`, and the setup itself cannot be confirmed without an answer. If the user changes their mind, run `pes-alc setup --screenshot-policy ... --confirmed` again; a revocation makes any existing created image fail G7 until it is replaced with a real capture.
+
+## Created screenshots (created-allowed only)
+
+```bash
+pes-alc capture created --text-file .pes-alc/created/01.txt --name screenshots/01_output.png \\
+  [--cols 120 --rows 30] [--title "dbms-lab — -zsh — 120×30"]
+```
+
+**Write the transcript first.** The text file is exactly what the terminal will show: the prompt line, the command, and the output that `pes-alc run` recorded in `.pes-alc/evidence/`. For example:
+
+```text
+ada@lab:~/dbms-lab$ python3 lab4.py
+Connected to lab4.db
+1|24
+2|21
+2.5 ms average
+ada@lab:~/dbms-lab$
+```
+
+Do not invent a number or a result to put in the transcript: re-present only output that was actually recorded. ANSI SGR colour codes (16 colours, 256-colour and truecolour), bold, dim, italic, underline, inverse and strike are rendered; other control sequences are dropped. Tabs expand to 8 columns. The width and height default to `--cols 120` and `--rows 30` (ranges 40–300 and 10–120); long lines wrap. `--title` sets the window title bar text (default `Terminal — -zsh — 120×30`). A block cursor is drawn at the end of the transcript.
+
+**What "most realistic" means here.** The CLI writes a standalone HTML terminal-window page (rounded dark window, title bar with traffic lights, folder icon and title, real monospace text, ANSI palette, block cursor) and renders it with a real Chromium-based browser in headless mode at 2x device scale, measured to the page size. The same HTML/CSS and local headless Chromium pipeline is used on every OS; exact font rasterisation can differ slightly. The resulting PNG is a created (faked) image, not a screen capture.
+
+The renderer finds Google Chrome, Chromium or Microsoft Edge from the PATH or its usual install path (override with `PES_ALC_BROWSER=<path>`). If no browser is found, the command returns the HTML page path instead of a PNG: screenshot that page with your harness browser tool, save the PNG under `.pes-alc/raw/`, then commit it:
+
+```bash
+pes-alc capture commit --path .pes-alc/raw/created-01.png --name screenshots/01_output.png --source created \
+  --transcript-file .pes-alc/created/created-<id>.txt --html-file .pes-alc/created/created-<id>.html
+```
+
+Created provenance (in `.pes-alc/shots.json`) is:
+
+- `source: "created"`, `created: true`, `consent: "created-allowed"`
+- `method` (browser and `html-terminal-window-v1`), `ownership: "created-image"`, `title`, `grid`
+- `transcriptFile` (copied under `.pes-alc/created/`), `transcriptSha256`, `htmlFile`, `htmlSha256`
+- SHA-256 of the PNG, width, height, bytes and time.
+
+G7 re-hashes the PNG, the transcript and the HTML page. A `capture commit --source created` fallback only accepts the transcript and `.html` files that `capture created` wrote under `.pes-alc/created/` (the HTML may be passed with `--html-file` or kept beside the transcript as the same basename with `.html`). Do not edit either file after creation; if the transcript changes, re-create the screenshot. A created image is accepted only while the setup policy is `created-allowed`, and only if it was produced by this renderer path (or committed with `--source created` while the policy allows it).
+
+A created screenshot is not evidence of a live terminal session. Never call it a real capture, never use it for a browser page screenshot, and never use it to make an unrecorded number look measured. G5 still requires every number to come from recorded output.
+
+## The real-capture ladder (real-only; also valid when created-allowed)
+
+### 1. Native real capture: `pes-alc capture terminal`
+
+Run `pes-alc capture doctor` once. If `terminal capture` is READY, use it. It launches a dedicated terminal window, runs the exact command, waits for the command to finish, captures that real window, closes only the window it opened, and records provenance.
+
+```bash
+pes-alc capture terminal --command "python3 lab4.py" --name screenshots/01_output.png --cols 120 --rows 30
+```
+
+- `--cols` / `--rows`: requested terminal grid for the real window (default **120x30**, clamped 40–300 / 10–120). The macOS path resizes Terminal.app before running, so the command sees the size; other adapters use the grid where their terminal supports it and record the requested grid.
+- The command's text output is saved as evidence in `.pes-alc/evidence/`. A real capture is also committed under the ledger name only when `--name` is passed.
+- If native terminal capture is not ready in this session, the command returns **text-only** output and guidance; it does **not** create an image. Move to rung 2 or 3 (in real-only mode).
+- If it returns an error, read it: a missing OS permission, missing helper, or a headless session is named explicitly. Do not retry blindly; go to rung 2.
+
+| OS / session | Method (strict OS-window capture) | Prerequisites | Honest limits |
+|---|---|---|---|
+| macOS GUI | Terminal.app via AppleScript + `screencapture -l<CGWindowID>`; CGWindowID resolved with `CGWindowListCopyWindowInfo` via a small Swift helper when available, else AppleScript window id / System Events bounds fallback | Built-in `screencapture`, `osascript`; Screen Recording + Automation permission for the host app once | First attempt may show macOS permission prompts. Without `swift`, the helper falls back to AppleScript window ids/bounds. Locked screen or SSH without a GUI session cannot capture. **Verified live on macOS 26.5.2 in this project.** |
+| Windows 10/11 desktop | A real console window (Windows Terminal `wt.exe -w new new-tab --title <marker> --suppressApplicationTitle ...` when present, else a new Windows PowerShell console) + Win32 `PrintWindow(hwnd, hdc, 2)` validated for non-uniform pixels. If PrintWindow is blank, a foreground `CopyFromScreen` of the same window rectangle is used and recorded as `method: screen-region` | Built-in Windows PowerShell 5.1+ and an unlocked interactive desktop session | Implemented in `lib/win-capture.ps1`; **not live-tested on Windows in this build**. `PrintWindow` can be blank on GPU/DirectComposition surfaces (hence validation and the labelled foreground fallback). Minimized windows and Session 0 services fail explicitly. Keep the window uncovered if `method` is `screen-region`. DPI awareness (per-monitor v2) is set before capture. |
+| Linux X11 | Dedicated terminal emulator (xterm, gnome-terminal, konsole, xfce4-terminal, kitty, alacritty) + `xdotool` window lookup + real X capture via ImageMagick `import` (`-frame` then client), `maim`, `xwd`+ImageMagick convert, `scrot -u`, or `gnome-screenshot -w` | `DISPLAY`, `xdotool`, a terminal emulator, one capture backend (ImageMagick `import` is the usual choice) | X11 only. Without a window manager, captures have no title-bar decoration, but they are real terminal pixels. Inside Xvfb/CI, set `PES_ALC_DISPLAY_KIND=virtual` so provenance is labelled. |
+| Linux KDE Plasma Wayland | Konsole + `spectacle --background --nonotify --activewindow --output <file>` | `konsole`, `spectacle`; the launched terminal must be the active window | Active-window only; focus can be stolen by other windows. May fail if KWin denies capture. |
+| Linux GNOME/other Wayland | Not supported natively | — | Wayland has no unattended per-window capture primitive. `xdotool` cannot see native Wayland windows, and `gnome-screenshot`/portal capture is unreliable or interactive. Use a harness computer-use/browser tool (rung 2) or the user (rung 3). |
+
+Window/screen captures: `pes-alc capture native --mode screen|window [--app <name>] --name <ledger path>` uses the same OS adapters. `capture window` targets the frontmost window (or `--app` where supported).
+
+### 2. Harness computer-use or browser screenshot, then commit
+
+If this agent harness exposes a browser tool or computer-use tool, use it for a real screenshot of the real window or web page. This is rung 2 and often the most faithful route on Wayland or when OS capture is blocked.
+
+1. `pes-alc capture doctor` shows whether PES-ALC's own native capture is ready. It cannot list your harness's tools: look at the tools your harness gave you (do not search the filesystem for them).
+2. Take the screenshot with that harness tool and save the image file under `.pes-alc/raw/` (create the folder if needed; state under `.pes-alc/` is never a deliverable).
+3. Commit it with its final ledger name and real source:
+
+```bash
+pes-alc capture commit --path .pes-alc/raw/harness-01.png --name screenshots/01_output.png --source computer --note "real window via harness computer-use tool"
+```
+
+`--source` is `browser`, `computer`, `native`, `user`, or `created`, whichever really produced the image. Do not use this to attach a rendered/text-to-image lookalike under a real-capture source.
+
+### 3. Manual handoff (last resort)
+
+Only when rungs 1 and 2 cannot produce the image:
+
+1. `pes-alc manual` writes `manual_steps.md` with the exact names and content for each shot.
+2. Ask the user once, pointing at the file.
+3. When they reply, `pes-alc capture intake` sorts their files by capture time and renames them onto the ledger names, recording `source: user`.
+4. If the count does not match, ask which file is which. Never guess a mapping.
+
+## What is NOT a real terminal screenshot
+
+These tools render text/ANSI into a new image or UI. They are not photographs or screen captures of an actual terminal window, so they are rejected as real captures: `charmbracelet/freeze`, `homeport/termshot`, `charmbracelet/vhs`, `asciinema` + `agg`, `octref/polacode`, `carbon-app/carbon`, `raycast/ray-so`, any HTML/CSS terminal page, any AI-generated image, and reading console screen cells (`ReadConsoleOutput`) then drawing them.
+
+Under **real-only** do not use them at all. Under **created-allowed** they are still not the approved created route: use `pes-alc capture created`, which records the transcript hash and consent so the gate can verify it. If you use your harness browser tool to screenshot the renderer's own HTML page, commit it with `--source created`.
+
+Kitty's `kitten @ screenshot` and iTerm2 3.7's `async_screenshot()` are genuine emulator-rendered exports without OS window chrome, but they only work in those macOS/Linux emulators (not Windows), so PES-ALC does not use them as a substitute for strict capture.
+
+## Provenance and rules
+
+- In real-only mode, never generate, draw, or render an image. If there is no real capture, there is no screenshot until the user supplies one.
+- In created-allowed mode, use the created route above for terminal screenshots; it is not a real capture and must be recorded as `source: created` with `created: true` and `consent: created-allowed`.
+- Never edit a captured PNG: no cropping that changes pixels, no adding text, no covering the prompt. Do not crop out the command when the brief wants it visible.
+- Re-capture if the output changes; the gate notices a changed hash.
+- `shots.json` records `path`, `source`, `method`, `ownership`, provenance fields for created images (`created`, `consent`, `transcriptFile`, `transcriptSha256`, `htmlFile`, `title`, `grid`), `displayKind` for real captures (`desktop`, or `virtual` when `PES_ALC_DISPLAY_KIND=virtual`), `window`, `grid`, dimensions, bytes, time and SHA-256. The gate fails G7 on a missing provenance record, a hash mismatch, a created image without consent, or a changed transcript.
+- Full-screen captures include whatever else is on screen. Prefer the dedicated terminal-window capture; before screenshotting, avoid exposing passwords, tokens, or unrelated private windows.
+- Screenshots of a terminal are evidence, not a substitute for a recorded run: use `pes-alc run` for the numbers you quote.
+
+## Reading a terminal's screen text
+
+PES-ALC's capture adapters save the command's output text as evidence for the report. Reading text is never turned into an image by the real-capture path. In created-allowed mode the transcript is drawn into the created terminal page; that is a created image and is labelled as such in provenance. To photograph a terminal that the harness's own terminal tool opened, use the harness's computer-use/browser screenshot tool on that real window and commit the file (rung 2).

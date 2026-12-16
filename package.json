@@ -1,0 +1,38 @@
+{
+  "name": "pes-alc",
+  "version": "1.0.0-rc.2",
+  "description": "PES-ALC (PES Assignment & Lab Completer): an Agent Skill and zero-dependency CLI that completes a university lab or assignment strictly from the brief, with real or user-allowed created screenshots, honest prose handling, a plain DOCX report (with an optional PDF copy), and a deterministic gate.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "pes-alc": "./skills/pes-alc/scripts/pes-alc.mjs"
+  },
+  "exports": {
+    ".": "./skills/pes-alc/lib/actions.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "skills",
+    "scripts",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "agent-skill",
+    "skills",
+    "claude-code",
+    "codex",
+    "assignment",
+    "lab",
+    "university",
+    "docx",
+    "screenshots",
+    "students"
+  ],
+  "scripts": {
+    "doctor": "node skills/pes-alc/scripts/pes-alc.mjs doctor"
+  }
+}

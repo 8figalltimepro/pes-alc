@@ -36,7 +36,7 @@ const COMMAND_FIELDS = {
   status: [],
   run: ['command', 'cwd', 'label', 'timeout_ms'],
   safety: ['action', 'paths', 'ids', 'reason', 'confirmed_by'],
-  capture: ['action', 'mode', 'command', 'cwd', 'name', 'cols', 'rows', 'columns', 'wait_ms', 'timeout_ms', 'app', 'path', 'source', 'note', 'from', 'text', 'title', 'transcript_file', 'html_file'],
+  capture: ['action', 'mode', 'command', 'cwd', 'name', 'cols', 'rows', 'columns', 'wait_ms', 'timeout_ms', 'app', 'path', 'source', 'note', 'from', 'text', 'title', 'seed', 'style', 'transcript_file', 'html_file'],
   report: ['action', 'force', 'path', 'output', 'spec'],
   prose: ['action', 'mode', 'handoff_action', 'text', 'id', 'ids', 'items', 'limit', 'all', 'max_words', 'confirmed_by', 'reason', 'next', 'chunk_words', 'auto_next'],
   manual: [],

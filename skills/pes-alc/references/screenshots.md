@@ -9,15 +9,15 @@ At setup, ask the user explicitly: **"Are faked/created terminal screenshots all
 | Answer | Policy | What may be delivered |
 |---|---|---|
 | **No** | `real-only` | A real capture only: pixels of an actual terminal window, application window or screen, or a real harness browser/computer-use screenshot. Never render, draw or generate an image. Follow the real-capture ladder below. |
-| **Yes** | `created-allowed` | For a terminal screenshot, use the created route below: a high-fidelity terminal-window image rendered from the transcript by a real browser engine, using the same OS-independent HTML/Chromium renderer. A real capture is also valid. Provenance says `source: created`, never a real-capture source. |
+| **Yes** | `created-allowed` | For a terminal screenshot, use the created route below: a realistic close terminal crop rendered from the transcript by a real browser engine. The first created capture fixes one report look (window style/titlebar, theme/font, cursor, DPR, scrollbar and bundled wallpaper) shared by every later screenshot in that report; only the independent per-edge crops and window centering vary per capture. No dock, taskbar or menu bar is drawn. A real capture is also valid. Provenance says `source: created`, never a real-capture source. |
 
 G7 enforces the answer: a committed image with `source: "created"` fails while the setup answer is not `created-allowed`, and the setup itself cannot be confirmed without an answer. If the user changes their mind, run `pes-alc setup --screenshot-policy ... --confirmed` again; a revocation makes any existing created image fail G7 until it is replaced with a real capture.
 
 ## Created screenshots (created-allowed only)
 
 ```bash
-pes-alc capture created --text-file .pes-alc/created/01.txt --name screenshots/01_output.png \\
-  [--cols 120 --rows 30] [--title "dbms-lab — -zsh — 120×30"]
+pes-alc capture created --text-file .pes-alc/created/01.txt --name screenshots/01_output.png \
+  [--cols 120 --rows 30] [--title "..."] [--seed "<id>"] [--style auto|macos|windows|gnome]
 ```
 
 **Write the transcript first.** The text file is exactly what the terminal will show: the prompt line, the command, and the output that `pes-alc run` recorded in `.pes-alc/evidence/`. For example:
@@ -31,11 +31,11 @@ Connected to lab4.db
 ada@lab:~/dbms-lab$
 ```
 
-Do not invent a number or a result to put in the transcript: re-present only output that was actually recorded. ANSI SGR colour codes (16 colours, 256-colour and truecolour), bold, dim, italic, underline, inverse and strike are rendered; other control sequences are dropped. Tabs expand to 8 columns. The width and height default to `--cols 120` and `--rows 30` (ranges 40–300 and 10–120); long lines wrap. `--title` sets the window title bar text (default `Terminal — -zsh — 120×30`). A block cursor is drawn at the end of the transcript.
+Do not invent a number or a result to put in the transcript: re-present only output that was actually recorded. ANSI SGR colour codes (16 colours, 256-colour and truecolour), bold, dim, italic, underline, inverse and strike are rendered; other control sequences are dropped. Tabs expand to 8 columns. The width and height default to `--cols 120` and `--rows 30` (ranges 40–300 and 10–120); long lines wrap. `--title` sets the terminal title bar text (otherwise a plausible title is generated for the window style, such as `ada — -zsh — 120×30`, `Ubuntu` or `ada@lab: ~/dbms-lab`). One visible cursor style (block, bar or underline, valid for the window family) is fixed for the report. No dock, taskbar or menu bar is drawn.
 
-**What "most realistic" means here.** The CLI writes a standalone HTML terminal-window page (rounded dark window, title bar with traffic lights, folder icon and title, real monospace text, ANSI palette, block cursor) and renders it with a real Chromium-based browser in headless mode at 2x device scale, measured to the page size. The same HTML/CSS and local headless Chromium pipeline is used on every OS; exact font rasterisation can differ slightly. The resulting PNG is a created (faked) image, not a screen capture.
+**What "most realistic" means here.** The first created capture in a lab fixes one report look: a bundled CC0/public-domain wallpaper (nature, animals, car, bike or anime-style scene), a terminal window style (macOS-like traffic lights, Windows Terminal-like tabs or a GNOME-like headerbar), one of 12 contrast-checked palettes, a monospace font, window geometry/shadow, DPR (1x–2x), a cursor style, scrollbar choice and Windows extra tabs. This is stored in `.pes-alc/created-appearance.json` and reused by every later created screenshot in the report. Each capture varies only the independent crop fraction of each edge (50–95% of that edge's wallpaper margin, always leaving at least a 4px wallpaper sliver and keeping the whole terminal window/titlebar/transcript intact) and the window's off-centre placement in the frame. The result is a tight terminal crop with narrow, uneven wallpaper edges; no dock, taskbar, menu bar, desktop icons, other windows or pointer are drawn. Every texture is local; no screen capture, OS terminal or network request is involved. The resulting PNG is a created (faked) image, not a screen capture.
 
-The renderer finds Google Chrome, Chromium or Microsoft Edge from the PATH or its usual install path (override with `PES_ALC_BROWSER=<path>`). If no browser is found, the command returns the HTML page path instead of a PNG: screenshot that page with your harness browser tool, save the PNG under `.pes-alc/raw/`, then commit it:
+The first capture in a lab takes an optional `--seed` (1–64 characters from letters, digits, dot, underscore, colon or hyphen) for the report look; if omitted, a fresh 128-bit seed is generated and saved. That seed fixes the shared look, not a real capture. Later captures in the same lab must omit `--seed`/`--style` or repeat the same seed and window family; a conflicting value is refused so one report never mixes looks. `--style auto|macos|windows|gnome` selects or pins the terminal window family on first use. The same seed (and style) in a fresh lab reproduces the report look and the same per-file crop/centering for the same transcript and screenshot name on the same machine/browser (fonts may fall back differently on another OS). To start a new look for the report, remove `.pes-alc/created-appearance.json`. The renderer finds Google Chrome, Chromium or Microsoft Edge from the PATH or its usual install path (override with `PES_ALC_BROWSER=<path>`). If no browser is found, the command returns the HTML page path instead of a PNG: screenshot that page with your harness browser tool, save the PNG under `.pes-alc/raw/`, then commit it:
 
 ```bash
 pes-alc capture commit --path .pes-alc/raw/created-01.png --name screenshots/01_output.png --source created \
@@ -44,12 +44,13 @@ pes-alc capture commit --path .pes-alc/raw/created-01.png --name screenshots/01_
 
 Created provenance (in `.pes-alc/shots.json`) is:
 
-- `source: "created"`, `created: true`, `consent: "created-allowed"`
-- `method` (browser and `html-terminal-window-v1`), `ownership: "created-image"`, `title`, `grid`
+- `source: "created"`, `created: true`, `consent: "created-allowed"`, `seed` (the shared report-look seed), `appearance`
+- `appearance` records this capture's snapshot of the shared look (window style family, theme, font, wallpaper id/category/position, cursor, focused state, geometry/shadow/dpr, scrollbar, extra tabs) plus its independent per-edge crop fractions and window centering; `appearance.resolved` stores the measured viewport, window box and applied edge crops (or `null` for an HTML-only fallback committed later)
+- `method` (browser and `html-terminal-window-v2`), `ownership: "created-image"`, `title`, `grid`
 - `transcriptFile` (copied under `.pes-alc/created/`), `transcriptSha256`, `htmlFile`, `htmlSha256`
 - SHA-256 of the PNG, width, height, bytes and time.
 
-G7 re-hashes the PNG, the transcript and the HTML page. A `capture commit --source created` fallback only accepts the transcript and `.html` files that `capture created` wrote under `.pes-alc/created/` (the HTML may be passed with `--html-file` or kept beside the transcript as the same basename with `.html`). Do not edit either file after creation; if the transcript changes, re-create the screenshot. A created image is accepted only while the setup policy is `created-allowed`, and only if it was produced by this renderer path (or committed with `--source created` while the policy allows it).
+G7 re-hashes the PNG, the transcript and the HTML page. A recorded seed identifies the shared report look only; it never makes the image a real screen capture. A `capture commit --source created` fallback only accepts the transcript and `.html` files that `capture created` wrote under `.pes-alc/created/` (the HTML may be passed with `--html-file` or kept beside the transcript as the same basename with `.html`). Do not edit either file after creation; if the transcript changes, re-create the screenshot. A created image is accepted only while the setup policy is `created-allowed`, and only if it was produced by this renderer path (or committed with `--source created` while the policy allows it).
 
 A created screenshot is not evidence of a live terminal session. Never call it a real capture, never use it for a browser page screenshot, and never use it to make an unrecorded number look measured. G5 still requires every number to come from recorded output.
 

@@ -1,0 +1,60 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #111; overflow: hidden; }
+body { position: relative; }
+#frame { position: absolute; left: 0; top: 0; overflow: hidden; background: #111; }
+#desktop { position: absolute; left: 0; top: 0; overflow: hidden; background: #111; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+.wallpaper { position: absolute; inset: -1px; background-size: cover; background-repeat: no-repeat; background-position: center; transform-origin: center; }
+
+/* terminal window: the only UI object in the crop */
+.term-window { position: absolute; z-index: 5; width: calc(var(--cols) * 1ch + var(--pad-x) * 2); overflow: hidden; border-radius: var(--radius); background: var(--term-bg); color: var(--term-fg); font-family: var(--term-font); font-size: var(--font-size); line-height: var(--line-h); box-shadow: 0 0 0 0.6px var(--window-border), 0 var(--shadow-y) var(--shadow-blur) var(--shadow-spread) rgba(0,0,0,var(--shadow-alpha)); }
+.titlebar { position: relative; z-index: 3; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif; }
+
+/* macOS-style terminal titlebar */
+.mac-titlebar { height: var(--title-h); flex: none; display: flex; align-items: center; padding: 0 12px; background: var(--titlebar-bg); color: var(--titlebar-fg); border-bottom: 1px solid var(--titlebar-border); }
+.traffic { display: flex; align-items: center; gap: 8px; flex: none; }
+.traffic span { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,.18); }
+.traffic .red { background: #ff5f57; }
+.traffic .yellow { background: #febc2e; }
+.traffic .green { background: #28c840; }
+.traffic.inactive span { background: #7d7d80; box-shadow: none; }
+.mac-titlebar .win-title { position: absolute; left: 76px; right: 76px; text-align: center; font-size: var(--title-size); font-weight: var(--title-weight, 600); letter-spacing: .1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Windows Terminal-style tab/titlebar */
+.win-titlebar { height: var(--title-h); flex: none; position: relative; display: flex; align-items: flex-end; background: var(--titlebar-bg); color: var(--titlebar-fg); border-bottom: 1px solid var(--titlebar-border); }
+.win-tabs { height: 100%; flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding-left: 6px; overflow: hidden; }
+.win-tab { height: calc(var(--title-h) - 6px); min-width: 0; max-width: 152px; flex: 0 1 auto; display: flex; align-items: center; gap: 7px; padding: 0 8px 0 9px; border-radius: 6px 6px 0 0; font-family: inherit; font-size: var(--title-size); font-weight: var(--title-weight, 400); line-height: 1; white-space: nowrap; }
+.win-tab.inactive { background: var(--tab-inactive-bg); opacity: .88; }
+.win-tab.active { min-width: 152px; max-width: 245px; background: var(--tab-active-bg); color: var(--tab-active-fg); flex: 0 1 210px; }
+.win-tab .tab-glyph { flex: none; font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 10px; font-weight: 700; line-height: 1; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; background: var(--tab-glyph-bg, #1a1c20); color: #f5f5f5; letter-spacing: -1px; }
+.win-tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win-tab-close { flex: none; margin-left: auto; opacity: .72; font-size: 13px; }
+.win-tab-plus, .win-tab-chevron { height: calc(var(--title-h) - 6px); display: flex; align-items: center; justify-content: center; flex: none; color: var(--titlebar-fg); opacity: .82; font-size: 16px; line-height: 1; }
+.win-tab-plus { width: 24px; }
+.win-tab-chevron { width: 18px; font-size: 11px; opacity: .66; }
+.win-controls { height: 100%; display: flex; flex: none; }
+.win-btn { width: 46px; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--titlebar-fg); opacity: .86; font-size: 12px; line-height: 1; }
+.win-btn.max { font-size: 11px; }
+.win-btn.close { font-size: 13px; }
+
+/* GNOME Terminal-style headerbar */
+.gnome-titlebar { height: var(--title-h); flex: none; display: flex; align-items: center; justify-content: center; background: var(--titlebar-bg); color: var(--titlebar-fg); border-bottom: 1px solid var(--titlebar-border); }
+.gnome-titlebar .win-title { position: absolute; left: 120px; right: 126px; text-align: center; font-weight: var(--title-weight, 600); font-size: var(--title-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gnome-head-btn { width: 24px; height: 24px; border-radius: 50%; background: rgba(127,127,127,.22); display: flex; align-items: center; justify-content: center; font-size: 16px; line-height: 1; opacity: .9; }
+.gnome-head-btn.left { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); }
+.gnome-head-right { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 3px; }
+.gnome-win-btn { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(127,127,127,.18); opacity: .86; font-size: 11px; line-height: 1; }
+.gnome-win-btn.close { background: rgba(127,127,127,.30); font-size: 12px; }
+.gnome-head-btn svg { width: 14px; height: 14px; display: block; }
+
+/* terminal text */
+.terminal { position: relative; z-index: 2; width: 100%; padding: var(--pad-top) var(--pad-x) var(--pad-bottom); background: var(--term-bg); color: var(--term-fg); }
+.term-content { min-height: calc(var(--rows) * var(--line-h)); white-space: pre-wrap; overflow-wrap: anywhere; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; letter-spacing: 0; -webkit-font-smoothing: antialiased; }
+.line { min-height: var(--line-h); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cursor { display: inline-block; background: var(--cursor-color); vertical-align: text-bottom; }
+.cursor-block { width: 1ch; height: calc(var(--line-h) * 0.78); margin-left: 0; }
+.cursor-hollow { width: 1ch; height: calc(var(--line-h) * 0.78); background: transparent; border: 1.5px solid var(--cursor-color); }
+.cursor-bar { width: 2px; height: calc(var(--line-h) * 0.92); vertical-align: -0.18em; margin-left: 1px; }
+.cursor-underline { width: 1ch; height: 2px; vertical-align: baseline; }
+.cursor-none { display: none; }
+.term-scrollbar { position: absolute; z-index: 9; right: 3px; top: calc(var(--title-h) + 3px); bottom: 4px; width: 7px; pointer-events: none; }
+.term-thumb { position: absolute; left: 1px; right: 1px; bottom: 0; border-radius: 4px; background: var(--scroll-thumb); }

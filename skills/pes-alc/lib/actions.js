@@ -13,7 +13,7 @@ import {
   readShots, runCommand, saveEvidence,
 } from './capture.js'
 import { captureCreated } from './capture.js'
-import { createdRendererInfo } from './created.js'
+import { createdRendererInfo, parseCreatedPlanFromHtml } from './created.js'
 import { runGate } from './check.js'
 import { sanitizeText } from './injection.js'
 import {
@@ -90,10 +90,13 @@ capture terminal --command "<exact command>" --name <ledger path>
   Real terminal window capture (macOS Terminal.app, Linux X11, KDE Wayland, Windows PowerShell
   console). If unavailable, it returns text-only guidance. Under real-only this is the route.
 capture created --text-file <transcript.txt> --name <ledger path>
-                [--cols 120 --rows 30] [--title "..."]
-  Opt-in created terminal screenshot for a real transcript, allowed only when the setup
-  answer is created-allowed. Renders the most realistic terminal window with the same
-  OS-independent HTML/Chromium renderer, records source: created, and stores the transcript hash.
+                [--cols 120 --rows 30] [--title "..."] [--seed "<id>"] [--style auto|macos|windows|gnome]
+  Opt-in created terminal crop screenshot for a real transcript, allowed only when the setup
+  answer is created-allowed. The first capture in this lab fixes one report look (window style,
+  theme/font, cursor, dpr, scrollbar and bundled wallpaper) in .pes-alc/created-appearance.json;
+  later captures reuse it and vary only independent per-edge crops and off-centre placement.
+  --seed/--style set that look on first use (omit or repeat them later; conflicts are refused).
+  No dock, taskbar or menu bar is drawn. Renders via headless Chromium, records seed and appearance.
 capture native --mode screen|window [--app <name>] --name <ledger path>
 capture commit --path <image> --name <ledger path> --source browser|computer|native|user|created
                [--note "..."] [--transcript-file <txt> --html-file <html> --title <text> --cols N --rows N]
@@ -582,7 +585,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
           const renderer = createdRendererInfo()
           lines.push('', 'Created screenshot renderer',
             `  ${renderer.ready ? `ready (${renderer.browser})` : 'not found yet - the HTML template is written and a harness browser tool can screenshot it'}`,
-            '  allowed by the user: use `pes-alc capture created --text-file <transcript.txt> --name <ledger path>` for terminal screenshots.')
+            '  allowed by the user: use `pes-alc capture created --text-file <transcript.txt> --name <ledger path>` for terminal screenshots; the first capture fixes a shared report look and later captures vary only crop/centering.')
         }
         return textResult(lines.filter(line => line !== '').join('\n'))
       }
@@ -810,7 +813,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
           if (policy === 'created-allowed') {
             lines.push(
               'Capture order - user ALLOWED faked/created terminal screenshots (use the created route for terminal shots):',
-              '1. pes-alc capture created --text-file <transcript.txt> --name <ledger path> [--cols 120 --rows 30] [--title "..."]  (most realistic, same on every OS)',
+              '1. pes-alc capture created --text-file <transcript.txt> --name <ledger path> [--cols 120 --rows 30] [--title "..."] [--seed "<id>"] [--style auto|macos|windows|gnome]  (most realistic created path: shared report look + per-shot crops, Chromium-rendered)',
               '2. A real capture is also valid: pes-alc capture terminal --command "<exact command>" --name <ledger path>  (when this machine is ready)',
               '3. Harness computer-use/browser screenshot of a real window or page, then pes-alc capture commit --path <file> --name <ledger path> --source computer|browser',
               '4. Only if none works: pes-alc manual, then ask the user for the screenshots, then pes-alc capture intake.',
@@ -877,7 +880,10 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
             `dimensions: ${record.width}x${record.height} (${formatBytes(record.bytes)})`,
             `terminal grid: ${record.grid?.columns ?? '?'}x${record.grid?.rows ?? '?'}`,
             `renderer: ${record.method}`,
+            `appearance: ${record.appearance?.chromeLabel ?? record.appearance?.chrome}; ${record.appearance?.theme?.label ?? record.appearance?.theme?.id}; ${record.appearance?.font?.id}; ${record.appearance?.framing} crop`,
+            `wallpaper: ${record.appearance?.wallpaper?.category} (${record.appearance?.wallpaper?.id}); seed: ${record.seed}`,
             `transcript: ${tilde(result.transcriptFile)}`,
+            `report look: one shared look per lab (seed ${record.seed}; saved in .pes-alc/created-appearance.json); only crop and centering vary per screenshot`,
           ]
           if (record.blankSuspicion) lines.push('WARNING: the image is small and may be blank. Inspect it before committing.')
           if (result.committed !== undefined) lines.push(`committed as ${result.committed.path} (source created, sha256 ${result.committed.sha256.slice(0, 12)}…)`)
@@ -907,6 +913,9 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
           }
           if (captureSource === 'created' && normalizeScreenshotPolicy(readLabSetup(stateDir).screenshotPolicy) !== 'created-allowed') {
             throw new Error('The setup answer does not allow faked/created terminal screenshots. Ask the user explicitly: "Are faked/created terminal screenshots allowed?", record the answer with `pes-alc setup --screenshot-policy ... --confirmed`, then commit a source-created image only if they said yes.')
+          }
+          if ((payload.seed !== undefined && String(payload.seed).trim() !== '') || (payload.style !== undefined && String(payload.style).trim() !== '')) {
+            throw new Error('capture commit does not use --seed or --style; those flags belong to capture created when the image is rendered.')
           }
           const createdMeta = {}
           if (captureSource === 'created') {
@@ -941,11 +950,34 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
               throw new Error('The created HTML page must also live under .pes-alc/created/.')
             }
             createdMeta.htmlFile = toPosix(path.relative(labDir, htmlPath))
-            createdMeta.htmlSha256 = sha256(readBuffer(htmlPath))
-            if (typeof payload.title === 'string' && payload.title.trim() !== '') createdMeta.title = payload.title.trim()
+            const htmlBuffer = readBuffer(htmlPath)
+            createdMeta.htmlSha256 = sha256(htmlBuffer)
+            const parsedPlan = parseCreatedPlanFromHtml(htmlBuffer.toString('utf8'))
             const columns = Number(payload.cols ?? payload.columns)
             const rows = Number(payload.rows)
-            if (Number.isFinite(columns) && Number.isFinite(rows)) createdMeta.grid = { columns, rows }
+            if (parsedPlan !== undefined) {
+              if (typeof payload.title === 'string' && payload.title.trim() !== '' && payload.title.trim() !== parsedPlan.title) {
+                throw new Error('capture commit --title does not match the title embedded in the created HTML page (' + parsedPlan.title + '). Omit --title or pass the recorded title.')
+              }
+              if (Number.isFinite(columns) && Math.trunc(columns) !== parsedPlan.grid.columns) {
+                throw new Error('capture commit --cols does not match the created HTML page (' + parsedPlan.grid.columns + '). Omit --cols.')
+              }
+              if (Number.isFinite(rows) && Math.trunc(rows) !== parsedPlan.grid.rows) {
+                throw new Error('capture commit --rows does not match the created HTML page (' + parsedPlan.grid.rows + '). Omit --rows.')
+              }
+              createdMeta.seed = parsedPlan.seed
+              createdMeta.appearance = { ...parsedPlan, resolved: null }
+              createdMeta.title = parsedPlan.title
+              createdMeta.grid = parsedPlan.grid
+            } else {
+              if (typeof payload.title === 'string' && payload.title.trim() !== '') createdMeta.title = payload.title.trim()
+              if (Number.isFinite(columns) && Number.isFinite(rows)) {
+                if (columns < 40 || columns > 300 || rows < 10 || rows > 120) {
+                  throw new Error('capture commit --cols/--rows must be within 40–300 / 10–120.')
+                }
+                createdMeta.grid = { columns: Math.trunc(columns), rows: Math.trunc(rows) }
+              }
+            }
           }
           const record = commitImage({
             labDir,

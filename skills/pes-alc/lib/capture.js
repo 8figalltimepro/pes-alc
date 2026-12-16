@@ -19,7 +19,7 @@ import {
 import { capabilitiesDarwin, captureTerminalDarwin, captureNativeDarwin } from './capture-darwin.js'
 import { capabilitiesLinux, captureTerminalLinux, captureNativeLinux } from './capture-linux.js'
 import { capabilitiesWin32, captureTerminalWin32, captureNativeWin32 } from './capture-win32.js'
-import { buildCreatedHtml, CREATED_RENDERER, defaultCreatedTitle, findHeadlessBrowser, renderCreatedTerminal } from './created.js'
+import { buildCreatedHtml, CREATED_RENDERER, canonicalCreatedTranscript, findHeadlessBrowser, freshCreatedSeed, normalizeCreatedSeed, normalizeCreatedStyle, planCreatedAppearance, planCreatedIdentity, renderCreatedTerminal } from './created.js'
 import { normalizeScreenshotPolicy, readLabSetup } from './setup.js'
 
 /** Manifest of every committed capture, keyed by lab-relative path. */
@@ -400,30 +400,54 @@ export async function captureCreated({ payload, labDir, stateDir, config = {} })
   const policy = normalizeScreenshotPolicy(readLabSetup(stateDir).screenshotPolicy)
   if (policy !== 'created-allowed') {
     if (policy === 'real-only') {
-      throw new Error('The user chose real-only screenshots at setup (screenshot_policy: real-only), so a created/faked terminal image is not allowed. Use the real capture ladder, or ask the user explicitly "Are faked/created terminal screenshots allowed?" and record a new answer with `pes-alc setup --screenshot-policy ... --confirmed` before using capture created.')
+      throw new Error('The user chose real-only screenshots at setup (screenshot_policy: real-only), so a created/faked terminal image is not allowed. Use the real capture ladder, or ask the user explicitly "Are faked/created terminal screenshots allowed?" and record a new answer with "pes-alc setup --screenshot-policy ... --confirmed" before using capture created.')
     }
-    throw new Error('The screenshot question has not been answered. Ask the user explicitly, "Are faked/created terminal screenshots allowed?", then record the answer with `pes-alc setup --screenshot-policy real-only|created-allowed --confirmed`.')
+    throw new Error('The screenshot question has not been answered. Ask the user explicitly, "Are faked/created terminal screenshots allowed?", then record the answer with "pes-alc setup --screenshot-policy real-only|created-allowed --confirmed".')
   }
   const transcriptIn = typeof payload.text === 'string' ? payload.text : ''
   if (transcriptIn.trim() === '') {
     throw new Error('capture created needs the terminal transcript: --text-file <file> (or --text "..."). Include the prompt line and the recorded output exactly as they should appear.')
   }
-  const transcript = transcriptIn.replace(/\r\n?/g, '\n').replace(/\u0000/g, '')
-  const canonical = transcript.endsWith('\n') ? transcript : transcript + '\n'
+  const canonical = canonicalCreatedTranscript(transcriptIn)
   const grid = normalizeTerminalGrid(payload, config)
-  const title = typeof payload.title === 'string' && payload.title.trim() !== ''
-    ? payload.title.trim()
-    : defaultCreatedTitle(grid.columns, grid.rows)
+  const requestedSeed = normalizeCreatedSeed(payload.seed)
+  const requestedStyle = normalizeCreatedStyle(payload.style)
+  const explicitTitle = typeof payload.title === 'string' ? payload.title.trim() : ''
+
+  // One report look per lab: the first created capture fixes terminal style,
+  // theme/font, wallpaper, dpr, cursor and extra tabs. Later screenshots reuse
+  // it and vary only the crop and window centering.
+  const identityFile = path.join(stateDir, 'created-appearance.json')
+  let identity
+  if (isFile(identityFile)) {
+    const stored = readJson(identityFile)
+    if (stored === null || typeof stored !== 'object' || stored.version !== 2 || stored.identity === null || typeof stored.identity !== 'object' || typeof stored.identity.seed !== 'string') {
+      throw new Error('The report look file ' + tilde(identityFile) + ' is unreadable or from an incompatible version. Restore it, or remove it to start a new created-screenshot look for this lab.')
+    }
+    identity = stored.identity
+    if (requestedSeed !== undefined && requestedSeed !== identity.seed) {
+      throw new Error('All created screenshots in this lab share the report look seed ' + identity.seed + '. Omit --seed or pass that same seed; only the crop and centering vary per screenshot. To start a new look, remove ' + tilde(identityFile) + '.')
+    }
+    if (requestedStyle !== 'auto' && requestedStyle !== identity.chrome) {
+      throw new Error('All created screenshots in this lab share the ' + identity.chrome + ' window style. Omit --style or pass --style ' + identity.chrome + ' to keep the report consistent. To start a new look, remove ' + tilde(identityFile) + '.')
+    }
+  } else {
+    const identitySeed = requestedSeed ?? freshCreatedSeed()
+    identity = planCreatedIdentity({ seed: identitySeed, style: requestedStyle })
+    writeJson(identityFile, { version: 2, seed: identity.seed, chrome: identity.chrome, savedAt: nowIso(), identity })
+  }
+  const variationHint = typeof payload.name === 'string' && payload.name.trim() !== '' ? payload.name.trim() : ''
+  const appearance = planCreatedAppearance({ text: canonical, title: explicitTitle, columns: grid.columns, rows: grid.rows, identity, variationHint })
 
   const createdDir = path.join(stateDir, 'created')
   ensureDir(createdDir)
-  const base = `created-${stamp()}`
+  const base = 'created-' + stamp()
   let id = base
-  for (let n = 2; isFile(path.join(createdDir, id + '.html')); n += 1) id = `${base}-${n}`
+  for (let n = 2; isFile(path.join(createdDir, id + '.html')); n += 1) id = base + '-' + n
   const transcriptFile = path.join(createdDir, id + '.txt')
   const htmlFile = path.join(createdDir, id + '.html')
   writeText(transcriptFile, canonical)
-  const html = buildCreatedHtml({ text: transcript, title, columns: grid.columns, rows: grid.rows })
+  const html = buildCreatedHtml({ text: canonical, columns: grid.columns, rows: grid.rows, appearance })
   writeText(htmlFile, html)
   const htmlSha256 = sha256(html)
 
@@ -433,7 +457,7 @@ export async function captureCreated({ payload, labDir, stateDir, config = {} })
       kind: 'html-only',
       htmlFile,
       transcriptFile,
-      guidance: `No Chromium-based browser (Google Chrome, Chromium, or Microsoft Edge) was found, so the page was not rendered. Open the template in your harness browser tool at its natural size and take a screenshot to a file under .pes-alc/raw/, then run: pes-alc capture commit --path <png> --name <ledger path> --source created --transcript-file ${transcriptFile} --html-file ${htmlFile} [--note \"...\"]. Or install Chrome/Edge and rerun capture created.`,
+      guidance: 'No Chromium-based browser (Google Chrome, Chromium, or Microsoft Edge) was found, so the page was not rendered. Open the template in your harness browser tool at its natural size and take a screenshot to a file under .pes-alc/raw/, then run: pes-alc capture commit --path <png> --name <ledger path> --source created --transcript-file ' + transcriptFile + ' --html-file ' + htmlFile + ' [--note "..."] . Or install Chrome/Edge and rerun capture created.',
     }
   }
 
@@ -441,23 +465,27 @@ export async function captureCreated({ payload, labDir, stateDir, config = {} })
   ensureDir(path.dirname(targetPath))
   let rendered
   try {
-    rendered = renderCreatedTerminal({ htmlFile, targetPath, browser })
+    rendered = renderCreatedTerminal({ htmlFile, targetPath, browser, dpr: appearance.layout.dpr })
   } catch (error) {
-    throw new Error(`${error.message} The HTML page is ready at ${tilde(htmlFile)}: your harness browser tool can screenshot it, then run "pes-alc capture commit --path <png> --name <name> --source created --transcript-file ${transcriptFile} --html-file ${htmlFile}".`)
+    throw new Error(error.message + ' The HTML page is ready at ' + tilde(htmlFile) + ': your harness browser tool can screenshot it, then run "pes-alc capture commit --path <png> --name <name> --source created --transcript-file ' + transcriptFile + ' --html-file ' + htmlFile + '".')
   }
   const verified = verifyNativeImage(targetPath)
+  const resolved = rendered.layout ?? null
+  const recordedAppearance = { ...appearance, resolved }
   const record = {
     id,
     source: 'created',
     platform: process.platform,
     capturedAt: nowIso(),
     file: targetPath,
-    method: `created-terminal-window (${rendered.browserName}; ${CREATED_RENDERER})`,
+    method: 'created-terminal-window (' + rendered.browserName + '; ' + CREATED_RENDERER + ')',
     ownership: 'created-image',
     created: true,
     consent: 'created-allowed',
-    title,
+    seed: appearance.seed,
+    title: appearance.title,
     grid: { columns: grid.columns, rows: grid.rows },
+    appearance: recordedAppearance,
     transcriptFile: toPosix(path.relative(labDir, transcriptFile)),
     transcriptSha256: sha256(canonical),
     htmlFile: toPosix(path.relative(labDir, htmlFile)),
@@ -478,6 +506,8 @@ export async function captureCreated({ payload, labDir, stateDir, config = {} })
         consent: record.consent,
         title: record.title,
         grid: record.grid,
+        seed: record.seed,
+        appearance: record.appearance,
         transcriptFile: record.transcriptFile,
         transcriptSha256: record.transcriptSha256,
         htmlFile: record.htmlFile,

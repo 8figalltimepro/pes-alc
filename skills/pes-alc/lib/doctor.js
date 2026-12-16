@@ -78,7 +78,7 @@ export function doctorText({ labDir, stateDir, config = {} }) {
     '  screenshot tool, that is rung 2: screenshot the real window, save the file, then run',
     '  "pes-alc capture commit --path <file> --name <ledger path> --source computer".',
     ...(screenshotPolicy === 'created-allowed'
-      ? ['  The user allowed faked/created terminal screenshots: use "pes-alc capture created --text-file <transcript> --name <ledger path>"', '  (the most realistic, OS-independent renderer). A real capture is also valid.']
+      ? ['  The user allowed faked/created terminal screenshots: use "pes-alc capture created --text-file <transcript> --name <ledger path> [--seed <id>] [--style auto|macos|windows|gnome]"', '  (the most realistic created path: first capture fixes the shared report look; later captures vary only crop and centering, rendered via local Chromium). A real capture is also valid.']
       : screenshotPolicy === 'real-only'
         ? ['  The user said NO to faked/created terminal screenshots: use real captures only.']
         : ['  Ask the user explicitly "Are faked/created terminal screenshots allowed?" and record it with "pes-alc setup --screenshot-policy ... --confirmed".']),

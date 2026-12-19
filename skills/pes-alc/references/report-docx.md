@@ -55,6 +55,9 @@ The document must look like a plain Word file a student typed, and nothing more.
   columns, or WordArt.
 - No manual page breaks unless the brief asks for one.
 - Tables: header row plus rows; numbers exactly as printed by the program; units in the header.
+- Natural layout: there is no single fixed width for images and tables. Without an explicit `width_cm`, each
+  image gets a slightly different width and left offset; tables get content-weighted columns and varied
+  widths and offsets. Variation is deterministic for a given report so rebuilds stay stable.
 
 ## Sections
 

@@ -119,7 +119,7 @@ prose   prepare | handoff [--mode open|receive|status|cancel] [--limit N | --all
   Every report paragraph follows the method chosen at setup; PES-ALC never calls the
   humanizer site. manual: relay each handoff chunk verbatim and store the user's reply.
   local: rewrite in the locked voice, lint, then submit. After an accepted local or manual
-  rewrite, inject-typo type noise is applied chunk by chunk at a random strength of 0.007–0.013.
+  rewrite, inject-typo type noise is applied chunk by chunk at a random strength of 0.004–0.01.
 
 manual  Write manual_steps.md only when the ledger has user steps or a capture truly failed.
 
@@ -1155,7 +1155,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
               for (const warning of entry.verdict.warnings) lines.push(`  warning: ${warning}`)
             }
             const noiseCount = result.results.filter(entry => entry.job.typeNoise !== undefined).length
-            if (noiseCount > 0) lines.push('', `Type noise: inject-typo applied to ${noiseCount} accepted chunk(s) at random strength 0.007–0.013.`)
+            if (noiseCount > 0) lines.push('', `Type noise: inject-typo applied to ${noiseCount} accepted chunk(s) at random strength 0.004–0.01.`)
             lines.push('', `Progress: ${result.summary.done}/${result.summary.total} marked humanized (${result.summary.manual ?? 0} user paste, ${result.summary.local_humanized ?? 0} local).`)
             if (result.summary.pending > 0) lines.push(`Pending: ${result.summary.pending}. Fix the errors above and submit again, or continue with the next step.`)
             const allAccepted = result.results.every(entry => entry.job.status === 'humanized')

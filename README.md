@@ -3,6 +3,7 @@
 PES-ALC helps AI agents complete PES university labs and assignments by following the provided brief, step by step, without doing unnecessary extra work.
 
 Just give it your assignment brief, and it takes care of the workflow: understanding the requirements, keeping track of exactly what needs to be done, executing the tasks, capturing screenshots of actual runs, and preparing a clean DOCX report.
+
 It works with any agent harness that reads Agent Skills and exposes a shell tool — Claude Code, Codex, Cursor, GitHub Copilot / VS Code, Gemini CLI, OpenCode, Cline, Roo Code, DeepSeek Harness and others — on macOS, Linux and Windows.
 
 ## One-command install

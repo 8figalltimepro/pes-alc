@@ -12,7 +12,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { CREATED_THEMES } from './created-themes.js'
 import { WALLPAPERS } from './created-wallpapers.js'
 
-export const CREATED_RENDERER = 'html-terminal-window-v2'
+export const CREATED_RENDERER = 'html-terminal-window-v3'
 export const CREATED_DEFAULT_GRID = { columns: 120, rows: 30 }
 
 /** The only four created-screenshot styles. */
@@ -238,8 +238,8 @@ function pickWallpaper(rng) {
 /**
  * Plan the report-look identity shared by every created screenshot in one lab.
  * Exactly four looks are possible: mac-dark, mac-light, linux-dark, linux-light.
- * Window titlebar style, base palette, font, metrics, cursor, DPR, shadow,
- * scrollbar and wallpaper live here; only crop and centering vary per capture.
+ * Window titlebar style, base palette, font, metrics, cursor, DPR, shadow and
+ * wallpaper live here; only crop and centering vary per capture.
  * --style may pin a family (macos/gnome) or one exact style id without changing
  * any other draw.
  */
@@ -294,8 +294,6 @@ export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
     alpha: roundTo(rng.float(0.28, 0.42), 2),
     spread: rng.int(-4, 0),
   }
-  const scrollbar = chromeId === 'gnome' ? rng.chance(0.8) : rng.chance(0.35)
-  const scrollbarThumb = roundTo(rng.float(0.2, 0.44), 2)
 
   const identityFingerprint = createHash('sha256').update(key + '\u0000' + chromeId + '\u0000' + theme.id).digest('hex').slice(0, 12)
   return {
@@ -318,13 +316,12 @@ export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
     focused: true,
     wallpaper,
     titleTemplate,
-    scrollbar, scrollbarThumb,
   }
 }
 
 /**
  * Plan one created screenshot. Identity (style, base theme, font, window
- * geometry, wallpaper, dpr, cursor, scrollbar) comes from the report identity;
+ * geometry, wallpaper, dpr, cursor) comes from the report identity;
  * only the per-edge crop and window centering are drawn fresh for this capture.
  */
 export function planCreatedAppearance({ text = '', title = '', columns = 120, rows = 30, seed = 'default', style = 'auto', identity = undefined, variationHint = '' } = {}) {
@@ -378,8 +375,6 @@ export function planCreatedAppearance({ text = '', title = '', columns = 120, ro
     focused: base.focused ?? true,
     wallpaper: base.wallpaper,
     title: chosenTitle,
-    scrollbar: base.scrollbar,
-    scrollbarThumb: base.scrollbarThumb,
   }
   // Fingerprint covers the fixed report look and this capture's crop/centering,
   // but not the label-only title (an explicit --title must not change the look).
@@ -392,8 +387,6 @@ export function planCreatedAppearance({ text = '', title = '', columns = 120, ro
     layout: plan.layout,
     cursor: plan.cursor,
     wallpaper: plan.wallpaper,
-    scrollbar: plan.scrollbar,
-    scrollbarThumb: plan.scrollbarThumb,
   }
   plan.fingerprint = createHash('sha256').update(JSON.stringify(fingerprintSource)).digest('hex').slice(0, 12)
   return plan

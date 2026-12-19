@@ -10,7 +10,7 @@ import { readZip, writeZip } from './zip.js'
 import { escapeXml, findAll, findFirst, parseXml, textContent } from './xml.js'
 import { STYLES_XML, NUMBERING_XML, ALLOWED_STYLES } from './styles.js'
 import { fitImage, imageInfo } from './image.js'
-import { nowIso } from '../util.js'
+import { nowIso, sha256 } from '../util.js'
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -51,15 +51,55 @@ function cell(value, options = {}) {
   return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr>${content}</w:tc>`
 }
 
+const TWIPS_PER_CM = 1440 / 2.54
+
+/** Deterministic value in [0, 1) with a golden-ratio offset so successive items spread out. */
+function layoutUnit(seed, key, offset = 0) {
+  const base = parseInt(sha256(`${seed}|${key}`).slice(0, 8), 16) / 0x100000000
+  return (base + offset * 0.6180339887498949) % 1
+}
+
+function maxLineChars(value) {
+  return Math.max(1, ...String(value ?? '').split('\n').map(line => line.length))
+}
+
+/** Content-weighted table geometry with varied width and a small left offset. */
+function planTableLayout(block, { layoutSeed, tableIndex, textWidthTwips }) {
+  const columns = block.header.length
+  const identity = block.header.join('|')
+  const widthUnit = layoutUnit(layoutSeed, 'table-width', tableIndex - 1)
+  const indentUnit = layoutUnit(layoutSeed, 'table-indent', tableIndex - 1)
+  const desiredWidth = Math.round(textWidthTwips * (0.70 + widthUnit * 0.23))
+  const indentTwips = Math.min(330, Math.round(30 + indentUnit * 300))
+  const totalWidth = Math.max(1, Math.min(desiredWidth, textWidthTwips - indentTwips))
+  const minColumn = Math.min(620, Math.floor(totalWidth / columns))
+  const weights = Array.from({ length: columns }, (_, columnIndex) => {
+    const values = [block.header[columnIndex], ...block.rows.map(row => row[columnIndex])]
+    const chars = Math.max(...values.map(maxLineChars))
+    const jitter = layoutUnit(layoutSeed, `table-column:${identity}:${columnIndex}`, tableIndex - 1)
+    return Math.max(1, chars + 1) * (0.86 + jitter * 0.28)
+  })
+  const remaining = Math.max(0, totalWidth - minColumn * columns)
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
+  const shares = weights.map(weight => (remaining * weight) / totalWeight)
+  const columnWidths = shares.map(share => minColumn + Math.floor(share))
+  const order = shares.map((share, columnIndex) => ({ columnIndex, fraction: share - Math.floor(share) }))
+    .sort((a, b) => b.fraction - a.fraction || a.columnIndex - b.columnIndex)
+  let leftover = totalWidth - columnWidths.reduce((sum, width) => sum + width, 0)
+  for (let index = 0; leftover > 0; index += 1, leftover -= 1) columnWidths[order[index % columns].columnIndex] += 1
+  return { columnWidths, totalWidth, indentTwips }
+}
+
 /** A bordered table using the built-in Table Grid style. */
-function table(block, columnWidths) {
+function table(block, columnWidths, layout) {
   const rows = []
   const headerCells = block.header.map((value, index) => cell(value, { bold: true, widthTwips: columnWidths[index] }))
   rows.push(`<w:tr>${headerCells.join('')}</w:tr>`)
   for (const row of block.rows) {
     rows.push(`<w:tr>${row.map((value, index) => cell(value, { widthTwips: columnWidths[index] })).join('')}</w:tr>`)
   }
-  return `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>${rows.join('')}</w:tbl>`
+  const grid = columnWidths.map(width => `<w:gridCol w:w="${width}"/>`).join('')
+  return `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="${layout.totalWidth}" w:type="dxa"/><w:tblInd w:w="${layout.indentTwips}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows.join('')}</w:tbl>`
 }
 
 /**
@@ -88,6 +128,9 @@ function imageContentType(info) {
 export function buildDocx(spec, options = {}) {
   const identity = options.identity ?? {}
   const generatedAt = options.generatedAt instanceof Date ? options.generatedAt : new Date()
+  const pageSizeName = options.pageSize === 'Letter' ? 'Letter' : 'A4'
+  const textWidthTwips = pageSizeName === 'Letter' ? 9360 : 9026
+  const layoutSeed = sha256(JSON.stringify({ title: spec.title, identity: spec.identity, blocks: spec.blocks }))
   const media = []
   const rels = []
   const body = []
@@ -132,10 +175,9 @@ export function buildDocx(spec, options = {}) {
       case 'table': {
         report.styleIds.add('TableGrid')
         tableCount += 1
-        const columns = block.header.length
-        const totalWidth = 9026
-        const columnWidths = Array.from({ length: columns }, () => Math.floor(totalWidth / columns))
-        body.push(table(block, columnWidths))
+        const tableIndex = report.tables + 1
+        const layout = planTableLayout(block, { layoutSeed, tableIndex, textWidthTwips })
+        body.push(table(block, layout.columnWidths, layout))
         report.tables += 1
         break
       }
@@ -144,14 +186,24 @@ export function buildDocx(spec, options = {}) {
         if (image === undefined) throw new Error(`Image not found or unreadable: ${block.path}`)
         const info = imageInfo(image.buffer)
         if (info === undefined) throw new Error(`Image is not a PNG or JPEG: ${block.path}`)
-        const sizing = fitImage(info, { widthCm: block.width_cm, maxWidthCm: options.maxWidthCm ?? 15.5, maxHeightCm: options.maxHeightCm ?? 20 })
+        const imageIndex = report.images.length + 1
+        const maxWidthCm = options.maxWidthCm ?? 15.5
+        const maxHeightCm = options.maxHeightCm ?? 20
+        const widthUnit = layoutUnit(layoutSeed, 'image-width', imageIndex - 1)
+        const indentUnit = layoutUnit(layoutSeed, 'image-indent', imageIndex - 1)
+        const naturalWidthCm = (info.width / 96) * 2.54
+        const variedWidthCm = Math.min(naturalWidthCm, maxWidthCm * (0.78 + widthUnit * 0.20))
+        const requestedWidthCm = Number.isFinite(block.width_cm) && block.width_cm > 0 ? block.width_cm : variedWidthCm
+        const sizing = fitImage(info, { widthCm: requestedWidthCm, maxWidthCm, maxHeightCm })
         imageRel += 1
         drawingId += 1
         const relationshipId = `rIdImage${imageRel}`
         const target = `media/image${imageRel}.${info.extension}`
         media.push({ name: `word/${target}`, data: image.buffer, info })
         rels.push(`<Relationship Id="${relationshipId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${target}"/>`)
-        body.push(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${drawing(relationshipId, info, sizing, block.alt ?? block.path, drawingId)}</w:p>`)
+        const availableTwips = Math.max(0, Math.round(textWidthTwips - sizing.widthCm * TWIPS_PER_CM))
+        const indentTwips = Math.min(availableTwips, Math.round(30 + indentUnit * 330))
+        body.push(`<w:p><w:pPr><w:ind w:left="${indentTwips}"/></w:pPr>${drawing(relationshipId, info, sizing, block.alt ?? block.path, drawingId)}</w:p>`)
         figureCount += 1
         report.images.push({ path: block.path, target, width: info.width, height: info.height, widthCm: sizing.widthCm, heightCm: sizing.heightCm })
         break
@@ -169,7 +221,7 @@ export function buildDocx(spec, options = {}) {
     }
   }
 
-  const pageSize = options.pageSize === 'Letter'
+  const pageSize = pageSizeName === 'Letter'
     ? '<w:pgSz w:w="12240" w:h="15840"/>'
     : '<w:pgSz w:w="11906" w:h="16838"/>'
   const sectionProperties = `<w:sectPr>${pageSize}<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/><w:cols w:space="720"/><w:docGrid w:linePitch="360"/></w:sectPr>`

@@ -261,7 +261,7 @@ function styleVariables(plan, theme, colors) {
     ['--titlebar-bg', colors.titlebarBg], ['--titlebar-fg', colors.titlebarFg], ['--titlebar-border', colors.titlebarBorder],
     ['--tab-active-bg', colors.tabActiveBg], ['--tab-active-fg', colors.tabActiveFg],
     ['--tab-inactive-bg', colors.tabInactiveBg], ['--tab-glyph-bg', colors.tabGlyphBg],
-    ['--window-border', colors.windowBorder], ['--scroll-thumb', colors.scrollThumb],
+    ['--window-border', colors.windowBorder],
   ]
   return entries.map(entry => entry[0] + ':' + entry[1]).join(';')
 }
@@ -289,11 +289,8 @@ export function buildCreatedHtml({ text = '', title = '', columns = undefined, r
   const cursorStyle = cursor === false ? 'none' : plan.cursor
   if (cursorStyle !== 'none') lines[lines.length - 1] += '<span class="cursor cursor-' + cursorStyle + '"></span>'
   const lineHtml = lines.map(line => '<div class="line">' + (line === '' ? '&#8203;' : line) + '</div>').join('')
-  const scroll = plan.scrollbar
-    ? '<div class="term-scrollbar"><div class="term-thumb" style="height:' + Math.round(plan.scrollbarThumb * 100) + '%"></div></div>'
-    : ''
   const terminal = '<div id="created-window" class="term-window">' + titleBarMarkup(plan) +
-    '<div class="terminal"><div class="term-content" id="term-content">' + lineHtml + '</div></div>' + scroll + '</div>'
+    '<div class="terminal"><div class="term-content" id="term-content">' + lineHtml + '</div></div></div>'
   const wallpaper = wallpaperDataUri(plan.wallpaper.file)
   const desktop = '<div id="desktop" class="desk desk-' + plan.chrome + ' theme-' + theme.appearance + '">' +
     '<div class="wallpaper" style="background-image:url(\'' + wallpaper + '\');background-position:' + plan.wallpaper.position.x + '% ' + plan.wallpaper.position.y + '%;transform:scale(' + plan.wallpaper.zoom + ')"></div>' +
@@ -331,7 +328,6 @@ function chromeColorsFor(chrome, theme) {
   const light = theme.appearance === 'light'
   const base = {
     windowBorder: light ? 'rgba(0,0,0,.20)' : 'rgba(255,255,255,.13)',
-    scrollThumb: light ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.26)',
     tabActiveBg: theme.bg,
     tabActiveFg: theme.fg,
     tabInactiveBg: light ? 'rgba(0,0,0,.055)' : 'rgba(255,255,255,.075)',

@@ -48,7 +48,7 @@ Only the ledger's screenshot and figure entries. Follow [screenshots.md](screens
 
 ### 5. Prose method
 
-Every report paragraph and list item is handled by the method chosen at setup. PES-ALC never calls cleverhumanizer.ai itself. Follow [humanizer.md](humanizer.md): `pes-alc prose prepare`, then either the manual handoff (`--mode open`, relay, `--mode receive`, repeat) or the local rewrite (`pes-alc prose local`, rewrite, `pes-alc prose lint`, `pes-alc prose submit`), then `pes-alc prose apply`. Switching methods mid-run needs one user confirmation and a new `setup`. After each accepted rewrite passes validation, PES-ALC automatically applies one TypoGen type-noise pass to that chunk (fresh random strength 0.007–0.013, ASCII letters only; numbers and punctuation unchanged).
+Every report paragraph and list item is handled by the method chosen at setup. PES-ALC never calls cleverhumanizer.ai itself. Follow [humanizer.md](humanizer.md): `pes-alc prose prepare`, then either the manual handoff (`--mode open`, relay, `--mode receive`, repeat) or the local rewrite (`pes-alc prose local`, rewrite, `pes-alc prose lint`, `pes-alc prose submit`), then `pes-alc prose apply`. Switching methods mid-run needs one user confirmation and a new `setup`. After each accepted rewrite passes validation, PES-ALC automatically applies one TypoGen type-noise pass to that chunk (fresh random strength 0.004–0.01, ASCII letters only; numbers and punctuation unchanged).
 
 ### 6. Report build
 

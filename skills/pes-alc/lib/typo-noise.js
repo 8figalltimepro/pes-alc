@@ -2,7 +2,7 @@
  * Chunk-level type-noise application for PES-ALC prose.
  *
  * Every accepted rewritten chunk gets one fresh random strength in
- * [0.007, 0.013] and a fresh 32-bit seed; both are persisted in prose.json
+ * [0.004, 0.01] and a fresh 32-bit seed; both are persisted in prose.json
  * together with the noisy result and the clean rewrite. Choosing the strength
  * and applying the noise happens after the rewrite passed validation.
  */
@@ -12,8 +12,8 @@ import { nowIso } from './util.js'
 import { placeholderViolations, styleViolations } from './style-rules.js'
 import { lintLocalStyle } from './local-humanize.js'
 
-export const TYPO_STRENGTH_MIN = 0.007
-export const TYPO_STRENGTH_MAX = 0.013
+export const TYPO_STRENGTH_MIN = 0.004
+export const TYPO_STRENGTH_MAX = 0.01
 export const TYPO_NOISE_ENGINE = 'inject-typo'
 
 function roundStrength(value) {

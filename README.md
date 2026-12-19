@@ -6,37 +6,73 @@ Just give it your assignment brief, and it takes care of the workflow: understan
 
 It works with any agent harness that reads Agent Skills and exposes a shell tool — Claude Code, Codex, Cursor, GitHub Copilot / VS Code, Gemini CLI, OpenCode, Cline, Roo Code, DeepSeek Harness and others — on macOS, Linux and Windows.
 
-## One-command install
+> [!IMPORTANT]
+> **Keep the same subject's labs in one chat.** That gives the agent the running context from earlier labs in the subject, so the work stays consistent and PES-ALC behaves the way you expect. Avoid mixing unrelated subjects in the same chat.
+
+## Quick start
 
 ```bash
 npx skills add 8figalltimepro/pes-alc --skill pes-alc
 ```
-## How to Use
 
 Invoke the skill explicitly with `/pes-alc` or “Use PES-ALC to complete the lab work.” The agent then runs `doctor` and `setup`, asks once for your name, SRN, subject, prose method and whether faked/created terminal screenshots are allowed, and works through the brief, requirements ledger, real runs, report and gate.
 
-- **Screenshots:**  
-  - **no** means real OS/terminal captures only; 
-  - **yes** means terminal screenshots use `pes-alc capture created` (a realistic terminal window rendered from the recorded transcript by a headless Chromium engine).
-![alt text](images/terminal-screenshot.png)
-- **Reports:** `pes-alc report build` writes the DOCX named by the ledger. It also writes a PDF copy when LibreOffice is available; otherwise the DOCX is the final report. The DOCX uses Word default styles, A4, black text only, and no captions, labels or colours.
-- **Humanise Content:** every report chunk follows the method chosen at setup:
-  -  a manual [cleverhumanizer.ai](https://cleverhumanizer.ai/) paste handoff (recommended to evade AI detection)
-  -  an automated local rewrite effort to humanise the writeups using the main agent
-  - Some typos are injected(impleted from [TypoGen](https://github.com/jeqcho/inject-typo)). strength is conservatively set
+## What the output looks like
 
-CLI details and the full workflow are inside the skill: [cli.md](skills/pes-alc/references/cli.md), [workflow.md](skills/pes-alc/references/workflow.md), [screenshots.md](skills/pes-alc/references/screenshots.md), and [report-docx.md](skills/pes-alc/references/report-docx.md). Or run:
+<table>
+  <tr>
+    <td align="center"><a href="images/report-preview/page-1.png"><img src="images/report-preview/page-1.png" width="280" alt="Report page 1: title block, Aim, Procedure, numbered list and first terminal result"></a></td>
+    <td align="center"><a href="images/report-preview/page-2.png"><img src="images/report-preview/page-2.png" width="280" alt="Report page 2: department summary table, bullet list and top students section"></a></td>
+    <td align="center"><a href="images/report-preview/page-3.png"><img src="images/report-preview/page-3.png" width="280" alt="Report page 3: top students screenshot, results table, code block and conclusion"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Page 1 · Title block, headings, steps and a screenshot</sub></td>
+    <td align="center"><sub>Page 2 · Table, bullet list and more results</sub></td>
+    <td align="center"><sub>Page 3 · Final table, code block and conclusion</sub></td>
+  </tr>
+</table>
 
-```bash
-node skills/pes-alc/scripts/pes-alc.mjs --help
-node skills/pes-alc/scripts/pes-alc.mjs doctor
-```
+
+
+## How to use
+
+### Screenshots
+
+| Setup answer | What happens |
+| --- | --- |
+| **No** (`real-only`) | Real OS/terminal captures only. |
+| **Yes** (`created-allowed`) | Terminal screenshots are rendered from the recorded transcript with a headless Chromium engine using `pes-alc capture created`. |
+
+![Created terminal screenshot in the linux-dark style](images/terminal-screenshot.png)
+
+*Example `linux-dark` created terminal screenshot with default settings.*
+
+> [!CAUTION]
+> **Created screenshots are faked terminal renders, not real screen captures.** Choose `created-allowed` only when you are allowed to use them. PES-ALC records them with `source: created`, and the gate checks that provenance; never present them as real evidence.
+
+### Reports
+
+`pes-alc report build` writes the DOCX named by the ledger. It also writes a PDF copy when LibreOffice is available; otherwise the DOCX is the final report.
+
+The report uses Word default styles, A4, black text, a left-aligned title/identity block and no page numbers, captions, labels or colour blocks. Images and tables get natural, slightly varied widths and offsets so the page does not look templated.
+
+### Humanise content
+
+Every report chunk follows the method chosen at setup:
+
+- **Manual** — a [cleverhumanizer.ai](https://cleverhumanizer.ai/) paste handoff (recommended to evade AI detection).
+- **Local** — the agent rewrites the chunk in a plain engineering-student voice; automated.
+
+> [!CAUTION]
+> After a rewrite passes validation, PES-ALC adds subtle typographic noise using an adaptation of [TypoGen](https://github.com/jeqcho/inject-typo) (strength 0.004–0.01 per chunk). Numbers and punctuation stay untouched.
 
 ## Install
 
+The installable unit is the self-contained folder [`skills/pes-alc/`](skills/pes-alc/).
+
 ### Copy installer
 
-The installable unit is the self-contained folder [`skills/pes-alc/`](skills/pes-alc/). From a clone or extracted archive:
+From a clone or extracted archive:
 
 ```bash
 # macOS / Linux
@@ -60,12 +96,15 @@ Copy the contents of `skills/pes-alc/` into a folder named `pes-alc` under your 
 
 ## Requirements
 
-- **Node.js 20 or newer.** No npm dependencies, no build step.
-- **LibreOffice (optional).** PES-ALC always builds the report as a plain DOCX. When LibreOffice is available it also converts a PDF copy with the same base name. Without LibreOffice the DOCX is the final report and the gate still passes; if a course requires PDF, export the DOCX from Word or Google Docs, or install LibreOffice and run `pes-alc report pdf`.
-- **A Chromium-based browser (optional).** Needed only when the user explicitly allows faked/created terminal screenshots; Chrome, Chromium and Microsoft Edge are detected automatically.
-- **PDF text readers (optional).** PDF briefs use `pdftotext` or Python `pypdf`. DOCX, TXT, Markdown, notebooks and CSV work natively.
+| Requirement | Notes |
+| --- | --- |
+| **Node.js 20 or newer** | Required. No npm dependencies and no build step. |
+| **LibreOffice** | Optional. Enables the extra PDF copy. Without it, the DOCX is final; export from Word/Google Docs or install LibreOffice and run `pes-alc report pdf` if a course requires PDF. |
+| **Chromium-based browser** | Optional. Needed only when you allow faked/created terminal screenshots. Chrome, Chromium, Microsoft Edge and Brave are detected automatically; `PES_ALC_BROWSER` can point to a specific binary. |
+| **PDF text readers** | Optional. PDF briefs use `pdftotext` or Python `pypdf`; DOCX, TXT, Markdown, notebooks and CSV work natively. |
 
-Run `node skills/pes-alc/scripts/pes-alc.mjs doctor` to see what this machine provides. It installs nothing and makes no network request.
+> [!NOTE]
+> Run `node skills/pes-alc/scripts/pes-alc.mjs doctor` to see what your machine provides. It installs nothing.
 
 ## License
 

@@ -6,9 +6,6 @@ Just give it your assignment brief, and it takes care of the workflow: understan
 
 It works with any agent harness that reads Agent Skills and exposes a shell tool — Claude Code, Codex, Cursor, GitHub Copilot / VS Code, Gemini CLI, OpenCode, Cline, Roo Code, DeepSeek Harness and others — on macOS, Linux and Windows.
 
-> [!IMPORTANT]
-> **Keep the same subject's labs in one chat.** That gives the agent the running context from earlier labs in the subject, so the work stays consistent and PES-ALC behaves the way you expect. Avoid mixing unrelated subjects in the same chat.
-
 ## Quick start
 
 ```bash
@@ -16,6 +13,40 @@ npx skills add 8figalltimepro/pes-alc --skill pes-alc
 ```
 
 Invoke the skill explicitly with `/pes-alc` or “Use PES-ALC to complete the lab work.” The agent then runs `doctor` and `setup`, asks once for your name, SRN, subject, prose method and whether faked/created terminal screenshots are allowed, and works through the brief, requirements ledger, real runs, report and gate.
+
+## How to use
+
+> [!IMPORTANT]
+> **Keep the same subject's labs in one chat.** That gives the agent the running context from earlier labs in the subject, so the work stays consistent and PES-ALC behaves the way you expect. Avoid mixing unrelated subjects in the same chat.
+
+### Screenshots
+
+| Setup answer | What happens |
+| --- | --- |
+| **No** (`real-only`) | Real OS/terminal captures only. |
+| **Yes** (`created-allowed`) | Terminal screenshots are rendered from the recorded transcript with a headless Chromium engine. Within one report, every faked screenshot shares the same look. Varied sizing + cropping + random wallpapers are used to give it a natural look |
+
+![Created terminal examples in the four styles: mac-dark, mac-light, linux-dark and linux-light](images/terminal-screenshot.png)
+
+
+> [!CAUTION]
+> Created screenshots are faked terminal renders, not real screen captures.
+
+### Reports
+
+The report uses Word default styles, A4, black text, a left-aligned title/identity block and no page numbers, captions, labels or colour blocks. Images and tables get natural, slightly varied widths and offsets so the page does not look templated.
+
+It also writes a PDF copy when LibreOffice is available; otherwise the DOCX is the final report.
+
+### Humanise content
+
+Every report chunk follows the method chosen at setup:
+
+- **Manual** — a [cleverhumanizer.ai](https://cleverhumanizer.ai/) paste handoff (recommended to evade AI detection).
+- **Local** — the agent rewrites the chunk in a plain engineering-student voice; automated.
+
+> [!CAUTION]
+> After a rewrite passes validation, PES-ALC adds subtle typographic noise using an adaptation of [TypoGen](https://github.com/jeqcho/inject-typo) (strength 0.004–0.01 per chunk). Numbers and punctuation stay untouched.
 
 ## What the output looks like
 
@@ -31,40 +62,6 @@ Invoke the skill explicitly with `/pes-alc` or “Use PES-ALC to complete the la
     <td align="center"><sub>Page 3 · Final table, code block and conclusion</sub></td>
   </tr>
 </table>
-
-
-
-## How to use
-
-### Screenshots
-
-| Setup answer | What happens |
-| --- | --- |
-| **No** (`real-only`) | Real OS/terminal captures only. |
-| **Yes** (`created-allowed`) | Terminal screenshots are rendered from the recorded transcript with a headless Chromium engine using `pes-alc capture created`. |
-
-![Created terminal screenshot in the linux-dark style](images/terminal-screenshot.png)
-
-*Example `linux-dark` created terminal screenshot with default settings.*
-
-> [!CAUTION]
-> **Created screenshots are faked terminal renders, not real screen captures.** Choose `created-allowed` only when you are allowed to use them. PES-ALC records them with `source: created`, and the gate checks that provenance; never present them as real evidence.
-
-### Reports
-
-`pes-alc report build` writes the DOCX named by the ledger. It also writes a PDF copy when LibreOffice is available; otherwise the DOCX is the final report.
-
-The report uses Word default styles, A4, black text, a left-aligned title/identity block and no page numbers, captions, labels or colour blocks. Images and tables get natural, slightly varied widths and offsets so the page does not look templated.
-
-### Humanise content
-
-Every report chunk follows the method chosen at setup:
-
-- **Manual** — a [cleverhumanizer.ai](https://cleverhumanizer.ai/) paste handoff (recommended to evade AI detection).
-- **Local** — the agent rewrites the chunk in a plain engineering-student voice; automated.
-
-> [!CAUTION]
-> After a rewrite passes validation, PES-ALC adds subtle typographic noise using an adaptation of [TypoGen](https://github.com/jeqcho/inject-typo) (strength 0.004–0.01 per chunk). Numbers and punctuation stay untouched.
 
 ## Install
 

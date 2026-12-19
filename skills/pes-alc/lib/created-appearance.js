@@ -29,15 +29,10 @@ const FONTS = {
   macos: [
     { id: 'menlo', stack: 'Menlo, Monaco, "DejaVu Sans Mono", monospace', weight: 45, sizes: [12.5, 13.5] },
     { id: 'sf-mono', stack: 'ui-monospace, "SF Mono", Menlo, monospace', weight: 25, sizes: [13, 13.5] },
-    { id: 'monaco', stack: 'Monaco, Menlo, "DejaVu Sans Mono", monospace', weight: 15, sizes: [12.5, 13.5] },
-    { id: 'pt-mono', stack: '"PT Mono", Menlo, monospace', weight: 10, sizes: [13, 14] },
-    { id: 'andale-mono', stack: '"Andale Mono", Menlo, monospace', weight: 5, sizes: [13, 13.5] },
   ],
   gnome: [
     { id: 'dejavu-sans-mono', stack: '"DejaVu Sans Mono", "Liberation Mono", monospace', weight: 40, sizes: [12.5, 14] },
     { id: 'ubuntu-mono', stack: '"Ubuntu Mono", "DejaVu Sans Mono", monospace', weight: 30, sizes: [14, 15.5] },
-    { id: 'liberation-mono', stack: '"Liberation Mono", "DejaVu Sans Mono", monospace', weight: 20, sizes: [13, 14] },
-    { id: 'noto-sans-mono', stack: '"Noto Sans Mono", "DejaVu Sans Mono", monospace', weight: 10, sizes: [12.5, 14] },
   ],
 }
 

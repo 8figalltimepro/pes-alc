@@ -1,6 +1,6 @@
 {
   "name": "pes-alc",
-  "version": "1.0.0-rc.2",
+  "version": "1.0.0-alpha.1",
   "description": "PES-ALC (PES Assignment & Lab Completer): an Agent Skill and zero-dependency CLI that completes a university lab or assignment strictly from the brief, with real or user-allowed created screenshots, honest prose handling, a plain DOCX report (with an optional PDF copy), and a deterministic gate.",
   "license": "MIT",
   "type": "module",

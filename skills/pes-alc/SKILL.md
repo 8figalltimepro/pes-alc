@@ -4,7 +4,7 @@ description: "PES-ALC (PES Assignment & Lab Completer) completes a university la
 license: MIT
 compatibility: Node.js 20+ (22 LTS recommended) and a shell tool in the harness. No npm dependencies. Real screenshots need a desktop session or a harness computer-use/browser tool. Created screenshots need a Chromium-based browser (Chrome, Chromium or Edge). The report is always DOCX; an automatic PDF copy is optional and needs LibreOffice.
 metadata:
-  version: "1.0.0-rc.2"
+  version: "1.0.0-alpha.1"
 ---
 
 # PES-ALC (PES Assignment & Lab Completer)

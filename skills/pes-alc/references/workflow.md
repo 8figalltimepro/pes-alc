@@ -16,7 +16,7 @@ This is the detailed version of the phases in `SKILL.md`. The engine is the bund
 
 ### 0. Setup
 
-`pes-alc setup` reports the identity, prose method, screenshot policy, lab folder, state folder, and capture readiness. **Name, SRN, and subject are required**, and the user must choose the prose method once: manual cleverhumanizer.ai paste (best quality, the user pastes chunks) or local rewrite (fast, locked engineering-student voice). They must also answer, explicitly, **"Are faked/created terminal screenshots allowed?"** YES means created terminal screenshots are allowed (`created-allowed`); NO means real screenshots only (`real-only`). Ask once, then save with `pes-alc setup --name "..." --srn "..." --subject "..." --humanizer-mode manual|local --screenshot-policy created-allowed|real-only --confirmed [--save]`. Never choose the screenshot answer. Prose work and the gate stay blocked until setup is confirmed. There is no section input.
+`pes-alc setup` reports the identity, prose method, screenshot policy, lab folder, state folder, and capture readiness. **Name, SRN, and subject are required**, and the user must choose the prose method once: manual cleverhumanizer.ai paste (best quality, the user pastes chunks) or local rewrite (fast, locked engineering-student voice). They must also answer, explicitly, **"Are faked/created terminal screenshots allowed?"** YES means created terminal screenshots are allowed (`created-allowed`); NO means real screenshots only (`real-only`). Ask once, then save with `pes-alc setup --name "..." --srn "..." --subject "..." --humanizer-mode manual|local --screenshot-policy created-allowed|real-only --confirmed [--save]`. Never choose the screenshot answer. Prose work and the gate stay blocked until setup is confirmed. `--save` also remembers confirmed preferences for that subject; later setups show them as suggestions only and still require the user's confirmation and explicit screenshot-policy answer. There is no section input.
 
 ### 1. Intake
 
@@ -48,7 +48,7 @@ Only the ledger's screenshot and figure entries. Follow [screenshots.md](screens
 
 ### 5. Prose method
 
-Every report paragraph and list item is handled by the method chosen at setup. PES-ALC never calls cleverhumanizer.ai itself. Follow [humanizer.md](humanizer.md): `pes-alc prose prepare`, then either the manual handoff (`--mode open`, relay, `--mode receive`, repeat) or the local rewrite (`pes-alc prose local`, rewrite, `pes-alc prose lint`, `pes-alc prose submit`), then `pes-alc prose apply`. Switching methods mid-run needs one user confirmation and a new `setup`. After each accepted rewrite passes validation, PES-ALC automatically applies one TypoGen type-noise pass to that chunk (fresh random strength 0.004–0.01, ASCII letters only; numbers and punctuation unchanged).
+Every report paragraph and list item is handled by the method chosen at setup. PES-ALC never calls cleverhumanizer.ai itself. Follow [humanizer.md](humanizer.md): `pes-alc prose prepare`, then either the manual handoff (`--mode open`, relay, `--mode receive`, repeat) or the local rewrite (`pes-alc prose local`, rewrite, `pes-alc prose lint`, `pes-alc prose submit`), then `pes-alc prose apply`. Switching methods mid-run needs one user confirmation and a new `setup`. After each accepted rewrite passes validation, PES-ALC automatically applies one TypoGen type-noise pass to that chunk (fresh random strength 0.0005–0.0015, ASCII letters only; numbers and punctuation unchanged).
 
 ### 6. Report build
 

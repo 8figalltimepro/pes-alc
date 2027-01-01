@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { capabilities } from './capture.js'
 import { createdRendererInfo } from './created.js'
-import { normalizeScreenshotPolicy, readLabSetup, SCREENSHOT_POLICY_LABELS } from './setup.js'
+import { normalizeScreenshotPolicy, readLabSetup, savedSubjectNames, SCREENSHOT_POLICY_LABELS } from './setup.js'
 import { findSoffice } from './report-output.js'
 import { VERSION } from './version.js'
 import { binaryCandidates, exists, findExecutable, isFile, profileFile, readJson } from './util.js'
@@ -35,6 +35,8 @@ export function doctorText({ labDir, stateDir, config = {} }) {
   const pdfinfo = findExecutable(['pdfinfo'])
   const { python, pypdf } = hasPythonPdf()
   const profile = profileFile()
+  const savedProfile = readJson(profile, {}) ?? {}
+  const subjectNames = savedSubjectNames(savedProfile)
   const gate = readJson(path.join(stateDir, 'gate-report.json'), undefined)
   const stateExists = exists(stateDir)
   const screenshotPolicy = normalizeScreenshotPolicy(readLabSetup(stateDir).screenshotPolicy)
@@ -52,7 +54,7 @@ export function doctorText({ labDir, stateDir, config = {} }) {
     line('PES-ALC', VERSION + ' (Node ' + process.versions.node + ', ' + process.platform + ' ' + process.arch + ')'),
     line('Node.js', nodeMajor >= 20 ? 'OK (' + process.version + ', >=20 required)' : 'TOO OLD (' + process.version + '); install Node.js 20 or newer'),
     line('Lab folder', labDir + ' (state: ' + (stateExists ? '.pes-alc present' : 'no state yet') + ')'),
-    line('Profile', profile + (isFile(profile) ? ' (saved defaults present)' : ' (no saved defaults)')),
+    line('Profile', profile + (isFile(profile) ? ' (saved defaults present' + (subjectNames.length > 0 ? '; remembered subjects: ' + subjectNames.join(', ') : '') + ')' : ' (no saved defaults)')),
     '',
     'Report output',
     line('DOCX', 'native, no extra tool needed (always built)'),

@@ -23,14 +23,14 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { findExecutable, isFile } from './util.js'
 import {
-  CREATED_DEFAULT_GRID, CREATED_RENDERER, CREATED_STYLES, canonicalCreatedTranscript, defaultCreatedTitle,
+  CREATED_DEFAULT_GRID, CREATED_RENDERER, CREATED_STYLES, canonicalCreatedTranscript,
   ensureContrast, freshCreatedSeed, normalizeCreatedSeed, normalizeCreatedStyle,
-  planCreatedAppearance, planCreatedIdentity, preparedTheme,
+  applyCreatedIdentityTitle, createdTitleContext, planCreatedAppearance, planCreatedIdentity, preparedTheme,
 } from './created-appearance.js'
 
 export {
-  CREATED_DEFAULT_GRID, CREATED_RENDERER, CREATED_STYLES, canonicalCreatedTranscript, defaultCreatedTitle,
-  freshCreatedSeed, normalizeCreatedSeed, normalizeCreatedStyle, planCreatedAppearance, planCreatedIdentity,
+  CREATED_DEFAULT_GRID, CREATED_RENDERER, CREATED_STYLES, canonicalCreatedTranscript,
+  applyCreatedIdentityTitle, createdTitleContext, freshCreatedSeed, normalizeCreatedSeed, normalizeCreatedStyle, planCreatedAppearance, planCreatedIdentity,
 }
 
 let styleCache

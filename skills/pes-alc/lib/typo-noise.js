@@ -2,9 +2,10 @@
  * Chunk-level type-noise application for PES-ALC prose.
  *
  * Every accepted rewritten chunk gets one fresh random strength in
- * [0.004, 0.01] and a fresh 32-bit seed; both are persisted in prose.json
- * together with the noisy result and the clean rewrite. Choosing the strength
- * and applying the noise happens after the rewrite passed validation.
+ * [0.0005, 0.0015] and a fresh 32-bit seed; both are persisted in prose.json
+ * together with the noisy result and the clean rewrite. The range is
+ * deliberately low so a paragraph usually gets zero or one typo. Choosing the
+ * strength and applying the noise happens after the rewrite passed validation.
  */
 import { randomBytes } from 'node:crypto'
 import { generateTypos, TYPOGEN_VERSION } from './inject-typo.js'
@@ -12,12 +13,21 @@ import { nowIso } from './util.js'
 import { placeholderViolations, styleViolations } from './style-rules.js'
 import { lintLocalStyle } from './local-humanize.js'
 
-export const TYPO_STRENGTH_MIN = 0.004
-export const TYPO_STRENGTH_MAX = 0.01
+export const TYPO_STRENGTH_MIN = 0.0005
+export const TYPO_STRENGTH_MAX = 0.0015
 export const TYPO_NOISE_ENGINE = 'inject-typo'
+
+// Earlier builds drew noise in [0.004, 0.01]. Stored provenance from that range
+// must keep verifying; only new chunks use the subtler range above.
+const LEGACY_TYPO_STRENGTH_MIN = 0.004
+const LEGACY_TYPO_STRENGTH_MAX = 0.01
 
 function roundStrength(value) {
   return Math.round(value * 1e6) / 1e6
+}
+
+function strengthInRange(value, min, max) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
 }
 
 /** Map four random bytes (a uint32) to a uniform strength in the closed range. */
@@ -44,7 +54,7 @@ export function applyChunkTypoNoise(text, options = {}) {
     if (strength === undefined) strength = strengthFromRandom(bytes.subarray(0, 4))
     if (seed === undefined) seed = bytes.readUInt32BE(4)
   }
-  if (!Number.isFinite(strength) || strength < TYPO_STRENGTH_MIN || strength > TYPO_STRENGTH_MAX) {
+  if (!strengthInRange(strength, TYPO_STRENGTH_MIN, TYPO_STRENGTH_MAX)) {
     throw new RangeError('type-noise strength must be between ' + TYPO_STRENGTH_MIN + ' and ' + TYPO_STRENGTH_MAX)
   }
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xFFFFFFFF) throw new TypeError('type-noise seed must be a 32-bit unsigned integer')
@@ -105,7 +115,9 @@ export function verifyChunkTypoNoise(cleanResult, result, typeNoise) {
   if (typeof cleanResult !== 'string' || typeof result !== 'string') return false
   if (typeNoise === null || typeof typeNoise !== 'object') return false
   if (typeNoise.generator !== TYPO_NOISE_ENGINE || typeof typeNoise.version !== 'string') return false
-  if (typeof typeNoise.strength !== 'number' || !Number.isFinite(typeNoise.strength) || typeNoise.strength < TYPO_STRENGTH_MIN || typeNoise.strength > TYPO_STRENGTH_MAX) return false
+  const currentRange = strengthInRange(typeNoise.strength, TYPO_STRENGTH_MIN, TYPO_STRENGTH_MAX)
+  const legacyRange = strengthInRange(typeNoise.strength, LEGACY_TYPO_STRENGTH_MIN, LEGACY_TYPO_STRENGTH_MAX)
+  if (!currentRange && !legacyRange) return false
   if (typeof typeNoise.seed !== 'number' || !Number.isInteger(typeNoise.seed) || typeNoise.seed < 0 || typeNoise.seed > 0xFFFFFFFF) return false
   const strength = typeNoise.strength
   const seed = typeNoise.seed

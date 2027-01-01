@@ -119,8 +119,9 @@ function helpText() {
 
 function loadConfig() {
   const profile = readProfile()
+  const { subjects: _subjects, ...defaults } = profile
   return {
-    ...profile,
+    ...defaults,
     name: process.env.PES_ALC_NAME || profile.name,
     srn: process.env.PES_ALC_SRN || profile.srn,
     subject: process.env.PES_ALC_SUBJECT || profile.subject,

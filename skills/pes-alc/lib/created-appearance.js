@@ -39,18 +39,21 @@ const FONTS = {
 const CHROME = {
   macos: {
     label: 'macOS Terminal-style window',
-    titleTemplates: ['ada — -zsh — {cols}×{rows}', '-zsh — {cols}×{rows}', 'ada@lab — -zsh — {cols}×{rows}', 'Terminal — {cols}×{rows}'],
     titlebar: [28, 30],
     radius: [10, 12],
     dprs: [[2, 88], [1, 12]],
   },
   gnome: {
     label: 'Linux GNOME Terminal-style window',
-    titleTemplates: ['ada@lab: ~/dbms-lab', 'ada@lab: ~/dbms-lab', 'Terminal', 'ada@lab: ~/dbms-lab'],
     titlebar: [38, 44],
     radius: [10, 12],
     dprs: [[1, 60], [2, 35], [1.25, 5]],
   },
+}
+
+const TITLE_PATTERNS = {
+  macos: ['display'],
+  gnome: ['userpath'],
 }
 
 const ASPECTS = [
@@ -209,12 +212,6 @@ function weightedPick(rng, entries, weightOf = (item) => item.weight) {
   return list[list.length - 1].item
 }
 
-/** Default title used when no explicit title is supplied. */
-export function defaultCreatedTitle(columns, rows) {
-  return 'Terminal — -zsh — ' + columns + '×' + rows
-}
-
-
 function pickWallpaper(rng) {
   const categories = [...new Set(WALLPAPERS.map(item => item.category))]
   const category = rng.pick(categories)
@@ -231,6 +228,28 @@ function pickWallpaper(rng) {
 }
 
 /**
+ * Derive the terminal title identity only from the confirmed setup values.
+ * The titlebar never invents or hard-codes a person's name or subject.
+ */
+export function createdTitleContext({ name = '', subject = '' } = {}) {
+  const rawName = String(name ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim()
+  const firstWord = rawName.split(/\s+/).filter(Boolean)[0] ?? ''
+  let user = firstWord.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (user.length < 2) user = rawName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)
+  if (user === '') user = 'student'
+  let titlePath = String(subject ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  if (titlePath.length > 28) titlePath = titlePath.slice(0, 28).replace(/-+$/g, '')
+  if (titlePath === '') titlePath = 'lab'
+  return { user, path: titlePath }
+}
+
+function createdTitleTemplate(chrome, pattern, context) {
+  if (chrome === 'gnome' || pattern === 'userpath') return context.user + ': ~/' + context.path
+  return context.user + ' — -zsh — {cols}×{rows}'
+}
+
+/**
  * Plan the report-look identity shared by every created screenshot in one lab.
  * Exactly four looks are possible: mac-dark, mac-light, linux-dark, linux-light.
  * Window titlebar style, base palette, font, metrics, cursor, DPR, shadow and
@@ -238,11 +257,12 @@ function pickWallpaper(rng) {
  * --style may pin a family (macos/gnome) or one exact style id without changing
  * any other draw.
  */
-export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
+export function planCreatedIdentity({ seed = 'default', style = 'auto', name = '', subject = '' } = {}) {
   const cleanSeed = normalizeCreatedSeed(seed) ?? 'default'
   const requestedStyle = normalizeCreatedStyle(style)
   const key = [CREATED_RENDERER, 'identity', cleanSeed].join('\u0000')
   const rng = makeRng(key)
+  const titleContext = createdTitleContext({ name, subject })
 
   const styleIds = Object.keys(STYLES)
   const styleRoll = rng.next()
@@ -281,7 +301,8 @@ export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
   const widthRatio = roundTo(rng.float(0.81, 0.90), 3)
   const aspect = weightedPick(rng, ASPECTS, item => item.weight).value
   const wallpaper = pickWallpaper(rng)
-  const titleTemplate = rng.pick(chrome.titleTemplates)
+  const titlePattern = rng.pick(TITLE_PATTERNS[chromeId])
+  const titleTemplate = createdTitleTemplate(chromeId, titlePattern, titleContext)
   const dpr = weightedPick(rng, chrome.dprs, entry => entry[1])[0]
   const shadow = {
     offsetY: rng.int(10, 20),
@@ -290,7 +311,7 @@ export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
     spread: rng.int(-4, 0),
   }
 
-  const identityFingerprint = createHash('sha256').update(key + '\u0000' + chromeId + '\u0000' + theme.id).digest('hex').slice(0, 12)
+  const identityFingerprint = createHash('sha256').update(key + '\u0000' + chromeId + '\u0000' + theme.id + '\u0000' + titleContext.user + '\u0000' + titleContext.path).digest('hex').slice(0, 12)
   return {
     version: 2,
     renderer: CREATED_RENDERER,
@@ -311,7 +332,29 @@ export function planCreatedIdentity({ seed = 'default', style = 'auto' } = {}) {
     focused: true,
     wallpaper,
     titleTemplate,
+    titlePattern,
+    titleContext,
   }
+}
+
+/**
+ * Synchronize a stored or newly planned look's title with the confirmed setup.
+ * Legacy stored looks (hard-coded ada/dbms-lab titles) are migrated to an
+ * identity-bearing pattern without changing seed, style, theme or font.
+ */
+export function applyCreatedIdentityTitle(identity, { name = '', subject = '' } = {}) {
+  if (identity === null || typeof identity !== 'object') throw new TypeError('created look identity must be an object')
+  const chromeId = identity.chrome === 'gnome' ? 'gnome' : 'macos'
+  const context = createdTitleContext({ name, subject })
+  const patterns = TITLE_PATTERNS[chromeId]
+  let pattern = patterns.includes(identity.titlePattern) ? identity.titlePattern : undefined
+  if (pattern === undefined) pattern = chromeId === 'gnome' ? 'userpath' : 'display'
+  const titleTemplate = createdTitleTemplate(chromeId, pattern, context)
+  const cleanSeed = normalizeCreatedSeed(identity.seed) ?? 'default'
+  const key = [CREATED_RENDERER, 'identity', cleanSeed].join('\u0000')
+  const fingerprint = createHash('sha256').update(key + '\u0000' + identity.chrome + '\u0000' + String(identity.theme?.id ?? '') + '\u0000' + context.user + '\u0000' + context.path).digest('hex').slice(0, 12)
+  if (identity.titlePattern === pattern && identity.titleContext?.user === context.user && identity.titleContext?.path === context.path && identity.titleTemplate === titleTemplate && identity.identityFingerprint === fingerprint) return identity
+  return { ...identity, titlePattern: pattern, titleContext: context, titleTemplate, identityFingerprint: fingerprint }
 }
 
 /**
@@ -344,7 +387,8 @@ export function planCreatedAppearance({ text = '', title = '', columns = 120, ro
     : side === 'right' ? roundTo(rng.float(0.68, 0.96), 3) : roundTo(rng.float(0.42, 0.58), 3)
   const yFraction = roundTo(rng.float(0.05, 0.9), 3)
 
-  const template = base.titleTemplate ?? CHROME[base.chrome].titleTemplates[0]
+  const fallbackContext = base.titleContext ?? createdTitleContext({})
+  const template = base.titleTemplate ?? createdTitleTemplate(base.chrome, base.titlePattern ?? (base.chrome === 'gnome' ? 'userpath' : 'display'), fallbackContext)
   const generatedTitle = template.replace('{cols}', String(cols)).replace('{rows}', String(rowCount))
   const chosenTitle = explicitTitle !== '' ? explicitTitle : generatedTitle
 

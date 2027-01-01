@@ -31,8 +31,8 @@ import { localVoiceBlock, lintLocalStyle, LOCAL_VOICE_ID } from './local-humaniz
 import { doctorText } from './doctor.js'
 import { cancelHandoff, handoffStatus, openHandoff, receiveHandoff } from './handoff.js'
 import {
-  METHOD_LABELS, SCREENSHOT_POLICY_LABELS, confirmSetup, isSetupConfirmed, normalizeMethod,
-  normalizeScreenshotPolicy, readLabSetup, setupQuestion,
+  METHOD_LABELS, SCREENSHOT_POLICY_LABELS, confirmSetup, findSubjectProfile, isSetupConfirmed, normalizeMethod,
+  normalizeScreenshotPolicy, readLabSetup, rememberSubjectSetup, savedSubjectNames, setupQuestion, subjectKey,
 } from './setup.js'
 import { normalizeSpec, specWordCount } from './report.js'
 import { buildReportPdf, buildReportOutput, reportPdfEnabled, findSoffice } from './report-output.js'
@@ -63,7 +63,9 @@ setup   [--name <name>] [--srn <id>] [--subject <subject>]
     local  - the agent rewrites in the locked engineering-student voice.
     created-allowed - the user said YES; created terminal screenshots are allowed.
     real-only       - the user said NO; real screenshots only.
-  Save with --confirmed (add --save to remember name/SRN/subject in ~/.pes-alc/profile.json).
+  Save with --confirmed (add --save to remember identity and this subject's confirmed
+  humanizer/screenshot choices in ~/.pes-alc/profile.json). Saved subject choices are
+  shown as suggestions for later labs but are never applied without explicit confirmation.
   There is no section input.
 
 brief   --file <path>... | --text <text> | --text-file <file>
@@ -97,7 +99,9 @@ capture created --text-file <transcript.txt> --name <ledger path>
   in .pes-alc/created-appearance.json; later captures reuse it and vary only per-edge crops
   and off-centre placement. --seed/--style set the look on first use (omit/repeat later;
   conflicts refused). No Windows style, fancy themes, dock, taskbar or menu bar.
-  Renders via headless Chromium, records the report-look seed and appearance.
+  Default window titles use the confirmed first name and subject slug; --title overrides.
+  Old looks with hard-coded titles migrate on next capture. Renders via headless Chromium,
+  records the report-look seed and appearance.
 capture native --mode screen|window [--app <name>] --name <ledger path>
 capture commit --path <image> --name <ledger path> --source browser|computer|native|user|created
                [--note "..."] [--transcript-file <txt> --html-file <html> --title <text> --cols N --rows N]
@@ -119,7 +123,7 @@ prose   prepare | handoff [--mode open|receive|status|cancel] [--limit N | --all
   Every report paragraph follows the method chosen at setup; PES-ALC never calls the
   humanizer site. manual: relay each handoff chunk verbatim and store the user's reply.
   local: rewrite in the locked voice, lint, then submit. After an accepted local or manual
-  rewrite, inject-typo type noise is applied chunk by chunk at a random strength of 0.004–0.01.
+  rewrite, inject-typo type noise is applied chunk by chunk at a random strength of 0.0005–0.0015.
 
 manual  Write manual_steps.md only when the ledger has user steps or a capture truly failed.
 
@@ -167,15 +171,21 @@ export function readProfile() {
   return readJson(profileFile(), {}) ?? {}
 }
 
-/** Save identity defaults to the user profile (`~/.pes-alc/profile.json`) when asked. */
-function saveIdentity(identity) {
+/** Save identity defaults and, when supplied, the subject's confirmed preferences. */
+function saveIdentity(identity, preferences = undefined) {
   const wanted = {}
   for (const key of ['name', 'srn', 'subject']) {
     if (typeof identity[key] === 'string' && identity[key].trim() !== '') wanted[key] = identity[key].trim()
   }
   if (Object.keys(wanted).length === 0) return { saved: false, reason: 'no values to save' }
   const existing = readProfile()
-  const file = writeJson(profileFile(), { ...existing, ...wanted, savedAt: nowIso() })
+  if (preferences !== undefined) {
+    const remembered = rememberSubjectSetup(existing, { ...wanted, humanizerMode: preferences.humanizerMode, screenshotPolicy: preferences.screenshotPolicy })
+    if (remembered.changed !== true) return { saved: false, reason: 'no values to save' }
+    const file = writeJson(profileFile(), remembered.profile)
+    return { saved: true, where: file, values: wanted }
+  }
+  const file = writeJson(profileFile(), { ...existing, ...wanted, version: 2, savedAt: nowIso() })
   return { saved: true, where: file, values: wanted }
 }
 
@@ -501,7 +511,21 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
       if (action === 'setup') {
         const caps = capabilities()
         const current = readLabSetup(stateDir)
-        const identityNow = resolveIdentity(config, stateDir, payload)
+        let profile = readProfile()
+        const pickSetup = (...values) => {
+          for (const value of values) {
+            const text = typeof value === 'string' ? value.trim() : ''
+            if (text !== '') return text
+          }
+          return ''
+        }
+        const subjectHint = pickSetup(payload.subject, current.subject, process.env.PES_ALC_SUBJECT, config.subject)
+        const remembered = findSubjectProfile(profile, subjectHint)
+        const identityNow = {
+          name: pickSetup(payload.name, current.name, process.env.PES_ALC_NAME, remembered?.name, config.name),
+          srn: pickSetup(payload.srn, current.srn, process.env.PES_ALC_SRN, remembered?.srn, config.srn),
+          subject: pickSetup(payload.subject, current.subject, process.env.PES_ALC_SUBJECT, remembered?.subject, config.subject),
+        }
         const requestedMethod = normalizeMethod(payload.humanizer_mode ?? payload.method)
         if (payload.humanizer_mode !== undefined && requestedMethod === undefined) {
           throw new Error('humanizer_mode must be "manual" (cleverhumanizer.ai paste, done by the user) or "local" (rewrite in the locked student voice).')
@@ -520,6 +544,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
         }
         let saved
         let confirmedNow
+        let profileSavedNow = false
         if (payload.confirmed === true) {
           const missing = []
           if (merged.name === '') missing.push('name')
@@ -530,13 +555,18 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
           if (missing.length > 0) {
             throw new Error(`setup with confirmed: true still needs ${missing.join(', ')}. Ask the user once, including the exact question "Are faked/created terminal screenshots allowed?", then call setup again. Never invent a value or choose the screenshot answer for them.`)
           }
-          if (payload.save === true) saved = saveIdentity(identityNow)
-          confirmedNow = confirmSetup(stateDir, { ...merged, confirmedAt: nowIso() })
+          if (payload.save === true) {
+            saved = saveIdentity(identityNow, { humanizerMode: merged.humanizerMode, screenshotPolicy: merged.screenshotPolicy })
+            profileSavedNow = saved.saved === true
+          }
+          confirmedNow = confirmSetup(stateDir, { ...merged, confirmedAt: nowIso(), profileSaved: profileSavedNow })
         } else if (payload.save === true) {
           saved = saveIdentity(identityNow)
         }
         const setupNow = readLabSetup(stateDir)
+        profile = readProfile()
         const confirmed = isSetupConfirmed(setupNow)
+        const rememberedNow = findSubjectProfile(profile, identityNow.subject || setupNow.subject) ?? remembered
         const shown = {
           name: identityNow.name || setupNow.name || '',
           srn: identityNow.srn || setupNow.srn || '',
@@ -571,6 +601,19 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
           lines.push('', 'Everything is ready. Next: run `pes-alc brief` on the instruction file(s).')
           if (payload.save === true && saved !== undefined && saved.saved !== true) lines.push(`Identity kept in the lab state (${saved.reason}).`)
         }
+        if (rememberedNow !== undefined) {
+          const suggestions = []
+          const rememberedMethod = normalizeMethod(rememberedNow.humanizerMode)
+          const rememberedPolicy = normalizeScreenshotPolicy(rememberedNow.screenshotPolicy)
+          if (rememberedMethod !== undefined) suggestions.push('humanizer method: ' + METHOD_LABELS[rememberedMethod] + ' (' + rememberedMethod + ')')
+          if (rememberedPolicy !== undefined) suggestions.push('screenshot policy: ' + SCREENSHOT_POLICY_LABELS[rememberedPolicy] + ' (' + rememberedPolicy + ')')
+          if (rememberedNow.createdLook?.seed && rememberedNow.createdLook?.style) suggestions.push('created-screenshot look: ' + rememberedNow.createdLook.style + ' (seed ' + rememberedNow.createdLook.seed + ')')
+          if (suggestions.length > 0) {
+            lines.push('', 'Remembered for ' + (rememberedNow.subject || shown.subject) + ' (saved in ' + tilde(profileFile()) + ') — suggestions only; ask the user to confirm again and pass explicit setup values:', ...suggestions.map(item => '  ' + item))
+          }
+        }
+        const otherSubjects = savedSubjectNames(profile).filter(name => subjectKey(name) !== subjectKey(shown.subject))
+        if (otherSubjects.length > 0) lines.push('', 'Other saved subject profiles: ' + otherSubjects.join(', '))
         lines.push(
           '',
           'Real capture capability',
@@ -881,6 +924,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
             `file: ${tilde(record.file)}`,
             `dimensions: ${record.width}x${record.height} (${formatBytes(record.bytes)})`,
             `terminal grid: ${record.grid?.columns ?? '?'}x${record.grid?.rows ?? '?'}`,
+            `terminal title: ${record.title}`,
             `renderer: ${record.method}`,
             `appearance: ${record.appearance?.styleLabel ?? record.appearance?.style ?? record.appearance?.chromeLabel}; ${record.appearance?.theme?.label ?? record.appearance?.theme?.id}; ${record.appearance?.font?.id}; ${record.appearance?.framing} crop`,
             `wallpaper: ${record.appearance?.wallpaper?.category} (${record.appearance?.wallpaper?.id}); seed: ${record.seed}`,
@@ -1155,7 +1199,7 @@ export async function runAction({ action: rawAction, payload: rawPayload = {}, l
               for (const warning of entry.verdict.warnings) lines.push(`  warning: ${warning}`)
             }
             const noiseCount = result.results.filter(entry => entry.job.typeNoise !== undefined).length
-            if (noiseCount > 0) lines.push('', `Type noise: inject-typo applied to ${noiseCount} accepted chunk(s) at random strength 0.004–0.01.`)
+            if (noiseCount > 0) lines.push('', `Type noise: inject-typo applied to ${noiseCount} accepted chunk(s) at random strength 0.0005–0.0015.`)
             lines.push('', `Progress: ${result.summary.done}/${result.summary.total} marked humanized (${result.summary.manual ?? 0} user paste, ${result.summary.local_humanized ?? 0} local).`)
             if (result.summary.pending > 0) lines.push(`Pending: ${result.summary.pending}. Fix the errors above and submit again, or continue with the next step.`)
             const allAccepted = result.results.every(entry => entry.job.status === 'humanized')

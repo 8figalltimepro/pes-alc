@@ -53,7 +53,7 @@ Run `doctor` once at the start of a run: it prints this machine's OS, report-out
      **(A) Cleverhumanizer.ai, manual.** You give one copy-ready chunk at a time; the user pastes it into the site and sends the Result text back. Best writing quality; takes a few minutes of their time.
      **(B) Local rewrite.** You rewrite in the locked engineering-student voice. Fast, recorded honestly as local.
    - **Are faked/created terminal screenshots allowed?** Say what the choice means: **yes** allows a realistic close terminal crop with wallpaper peeking at the edges to be created from the recorded output (not a real screen capture); **no** means real screenshots only, and if none can be captured you will say so.
-3. Save the answer: `setup --name "..." --srn "..." --subject "..." --humanizer-mode manual|local --screenshot-policy created-allowed|real-only --confirmed [--save]`. Use `created-allowed` only when the user said yes to the screenshot question, and `real-only` only when they said no. If the user did not answer that question, ask again before confirming: never choose or default it. `--save` remembers name/SRN/subject in the user profile for future labs. If the user already gave these details or a choice in their message, treat that as the confirmation and save directly.
+3. Save the answer: `setup --name "..." --srn "..." --subject "..." --humanizer-mode manual|local --screenshot-policy created-allowed|real-only --confirmed [--save]`. Use `created-allowed` only when the user said yes to the screenshot question, and `real-only` only when they said no. If the user did not answer that question, ask again before confirming: never choose or default it. `--save` remembers identity plus this subject's confirmed prose method, screenshot policy and first created-screenshot look in the local user profile. On a later lab in the same subject, `setup` shows those values as **suggestions only**; ask the user to confirm again and still pass explicit values. Never confirm from a saved preference, and never let a subject suggestion bypass the screenshot-policy question. If the user already gave these details or a choice in their message, treat that as the confirmation and save directly.
 4. Never invent a value, never ask twice, and do not start the brief or work before setup is confirmed. `prose prepare` and prose work are blocked until then; so is the gate.
 
 ## Phase 1. Read the brief, then screen the inputs
@@ -75,6 +75,7 @@ Follow [references/ledger.md](references/ledger.md). In short:
 - Vague wording goes in `unknowns` with the plain default you took.
 
 Write the ledger to a JSON file and run `pes-alc plan --file .pes-alc/ledger-draft.json`. It validates quotes against the safe brief only. Fix legitimate quotes; never work around a rejection by quoting `brief.txt`.
+
 
 ## Phase 3. Do the work
 
@@ -107,7 +108,7 @@ Follow [references/humanizer.md](references/humanizer.md) and [references/local-
 2. Use the method chosen at setup:
    - **manual:** `pes-alc prose handoff --mode open --confirmed-by user` prints one copy-ready chunk (add `--all` for a batch). Relay the block to the user exactly as printed, keeping code fences. When they reply, store their whole message: `pes-alc prose handoff --mode receive --text-file .pes-alc/handoff/reply.txt` (or `--text`). Keep temporary reply/draft files under `.pes-alc/` so the gate does not treat them as deliverables. It validates facts/numbers and prints the next chunk. If they stop, `--mode cancel --next local` switches only with their consent.
    - **local:** `pes-alc prose local` prints pending chunks and the locked voice. Rewrite every chunk in that voice, check each with `pes-alc prose lint --text-file .pes-alc/draft-j1.txt --id j1`, then submit all at once: `pes-alc prose submit --mode local --json @.pes-alc/items.json` (array of `{id, text}`), or one at a time with `--id j1 --text-file .pes-alc/draft-j1.txt`.
-3. `pes-alc prose apply` writes the accepted results into the report. After any accepted manual or local rewrite passes validation, PES-ALC automatically applies one inject-typo type-noise pass to that chunk: a fresh random strength between `0.004` and `0.01`, letters only, with the seed and result recorded in `.pes-alc/prose.json`. Numbers, punctuation and other non-letter symbols stay exact. Do not add typos to drafts yourself.
+3. `pes-alc prose apply` writes the accepted results into the report. After any accepted manual or local rewrite passes validation, PES-ALC automatically applies one inject-typo type-noise pass to that chunk: a fresh random strength between `0.0005` and `0.0015`, letters only, with the seed and result recorded in `.pes-alc/prose.json`. Numbers, punctuation and other non-letter symbols stay exact. Do not add typos to drafts yourself.
 
 Never switch methods silently. A user who chose manual gets the manual flow; a user who chose local is not asked to paste chunks. If they change their mind, update setup.
 

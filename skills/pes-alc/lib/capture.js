@@ -13,14 +13,14 @@ import { copyFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { imageInfo } from './docx/image.js'
 import {
-  ensureDir, errorText, formatBytes, isFile, isImageName, nowIso, readBuffer, readJson,
+  ensureDir, errorText, formatBytes, isFile, isImageName, nowIso, profileFile, readBuffer, readJson,
   readdirSyncSafe, runShell, sha256, slug, stamp, tilde, toPosix, writeJson, writeText,
 } from './util.js'
 import { capabilitiesDarwin, captureTerminalDarwin, captureNativeDarwin } from './capture-darwin.js'
 import { capabilitiesLinux, captureTerminalLinux, captureNativeLinux } from './capture-linux.js'
 import { capabilitiesWin32, captureTerminalWin32, captureNativeWin32 } from './capture-win32.js'
-import { buildCreatedHtml, CREATED_RENDERER, CREATED_STYLES, canonicalCreatedTranscript, findHeadlessBrowser, freshCreatedSeed, normalizeCreatedSeed, normalizeCreatedStyle, planCreatedAppearance, planCreatedIdentity, renderCreatedTerminal } from './created.js'
-import { normalizeScreenshotPolicy, readLabSetup } from './setup.js'
+import { applyCreatedIdentityTitle, buildCreatedHtml, CREATED_RENDERER, CREATED_STYLES, canonicalCreatedTranscript, findHeadlessBrowser, freshCreatedSeed, normalizeCreatedSeed, normalizeCreatedStyle, planCreatedAppearance, planCreatedIdentity, renderCreatedTerminal } from './created.js'
+import { findSubjectProfile, normalizeScreenshotPolicy, readLabSetup, rememberSubjectCreatedLook } from './setup.js'
 
 /** Manifest of every committed capture, keyed by lab-relative path. */
 export const SHOTS_FILE = 'shots.json'
@@ -397,7 +397,8 @@ export function intakeScreenshots({ labDir, stateDir, ledger, from }) {
  * same on every OS (no OS terminal window or screenshot backend is involved).
  */
 export async function captureCreated({ payload, labDir, stateDir, config = {} }) {
-  const policy = normalizeScreenshotPolicy(readLabSetup(stateDir).screenshotPolicy)
+  const labSetup = readLabSetup(stateDir)
+  const policy = normalizeScreenshotPolicy(labSetup.screenshotPolicy)
   if (policy !== 'created-allowed') {
     if (policy === 'real-only') {
       throw new Error('The user chose real-only screenshots at setup (screenshot_policy: real-only), so a created/faked terminal image is not allowed. Use the real capture ladder, or ask the user explicitly "Are faked/created terminal screenshots allowed?" and record a new answer with "pes-alc setup --screenshot-policy ... --confirmed" before using capture created.')
@@ -413,6 +414,8 @@ export async function captureCreated({ payload, labDir, stateDir, config = {} })
   const requestedSeed = normalizeCreatedSeed(payload.seed)
   const requestedStyle = normalizeCreatedStyle(payload.style)
   const explicitTitle = typeof payload.title === 'string' ? payload.title.trim() : ''
+  const identityName = String(labSetup.name ?? config.name ?? '').trim()
+  const identitySubject = String(labSetup.subject ?? config.subject ?? '').trim()
 
   // One report look per lab: the first created capture fixes terminal style,
   // base palette, font, wallpaper, dpr and cursor. Later screenshots reuse
@@ -431,10 +434,26 @@ export async function captureCreated({ payload, labDir, stateDir, config = {} })
     if (requestedStyle !== 'auto' && requestedStyle !== identity.chrome && requestedStyle !== identity.style) {
       throw new Error('All created screenshots in this lab share the ' + identity.style + ' (' + identity.chrome + ') style. Omit --style or repeat --style ' + identity.style + ' / ' + identity.chrome + ' to keep the report consistent. To start a new look, remove ' + tilde(identityFile) + '.')
     }
+    const syncedIdentity = applyCreatedIdentityTitle(identity, { name: identityName, subject: identitySubject })
+    if (syncedIdentity !== identity) {
+      identity = syncedIdentity
+      writeJson(identityFile, { ...stored, identity })
+    }
   } else {
-    const identitySeed = requestedSeed ?? freshCreatedSeed()
-    identity = planCreatedIdentity({ seed: identitySeed, style: requestedStyle })
+    const profile = readJson(profileFile(), {}) ?? {}
+    const rememberedLook = findSubjectProfile(profile, identitySubject)?.createdLook
+    let rememberedSeed
+    try { rememberedSeed = normalizeCreatedSeed(rememberedLook?.seed) } catch { rememberedSeed = undefined }
+    const rememberedStyle = typeof rememberedLook?.style === 'string' && CREATED_STYLES.includes(rememberedLook.style) ? rememberedLook.style : undefined
+    const identitySeed = requestedSeed ?? rememberedSeed ?? freshCreatedSeed()
+    const styleChoice = requestedStyle === 'auto' && rememberedStyle !== undefined ? rememberedStyle : requestedStyle
+    identity = planCreatedIdentity({ seed: identitySeed, style: styleChoice, name: identityName, subject: identitySubject })
     writeJson(identityFile, { version: 2, seed: identity.seed, style: identity.style, chrome: identity.chrome, savedAt: nowIso(), identity })
+  }
+  if (labSetup.profileSaved === true && identitySubject !== '') {
+    const profile = readJson(profileFile(), {}) ?? {}
+    const updated = rememberSubjectCreatedLook(profile, identitySubject, { seed: identity.seed, style: identity.style, chrome: identity.chrome })
+    if (updated !== profile) writeJson(profileFile(), updated)
   }
   const variationHint = typeof payload.name === 'string' && payload.name.trim() !== '' ? payload.name.trim() : ''
   const appearance = planCreatedAppearance({ text: canonical, title: explicitTitle, columns: grid.columns, rows: grid.rows, identity, variationHint })

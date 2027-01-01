@@ -132,6 +132,91 @@ export function setupQuestion(setup = {}) {
   ].join('\n')
 }
 
+
+/** Normalize a subject label into the local profile's subject key. */
+export function subjectKey(subject) {
+  return String(subject ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ')
+}
+
+/** Remembered preferences for one subject, or undefined. */
+export function findSubjectProfile(profile, subject) {
+  const key = subjectKey(subject)
+  if (key === '' || profile === null || typeof profile !== 'object') return undefined
+  const record = profile.subjects?.[key]
+  return record !== null && typeof record === 'object' && !Array.isArray(record) ? record : undefined
+}
+
+/** Names of subjects with remembered preferences, for status output. */
+export function savedSubjectNames(profile) {
+  if (profile === null || typeof profile !== 'object' || profile.subjects === null || typeof profile.subjects !== 'object') return []
+  return Object.values(profile.subjects)
+    .filter(record => record !== null && typeof record === 'object' && typeof record.subject === 'string' && record.subject.trim() !== '')
+    .map(record => record.subject.trim())
+}
+
+/**
+ * Merge one confirmed setup into the local profile: top-level identity plus a
+ * per-subject preference record. Other subject records are preserved.
+ */
+export function rememberSubjectSetup(profile, setup = {}, at = nowIso()) {
+  const existing = profile !== null && typeof profile === 'object' && !Array.isArray(profile) ? profile : {}
+  const wanted = {}
+  for (const key of ['name', 'srn', 'subject']) {
+    if (typeof setup[key] === 'string' && setup[key].trim() !== '') wanted[key] = setup[key].trim()
+  }
+  if (Object.keys(wanted).length === 0) return { profile: existing, changed: false }
+  const next = { ...existing, ...wanted, version: 2, savedAt: at }
+  const key = subjectKey(setup.subject)
+  const method = normalizeMethod(setup.humanizerMode)
+  const policy = normalizeScreenshotPolicy(setup.screenshotPolicy)
+  if (key !== '' && (method !== undefined || policy !== undefined)) {
+    const subjects = existing.subjects !== null && typeof existing.subjects === 'object' && !Array.isArray(existing.subjects)
+      ? { ...existing.subjects } : {}
+    const previous = findSubjectProfile(existing, setup.subject) ?? {}
+    subjects[key] = {
+      ...previous,
+      subject: String(setup.subject ?? previous.subject ?? '').trim(),
+      name: wanted.name ?? String(previous.name ?? ''),
+      srn: wanted.srn ?? String(previous.srn ?? ''),
+      ...(method !== undefined ? { humanizerMode: method } : {}),
+      ...(policy !== undefined ? { screenshotPolicy: policy } : {}),
+      updatedAt: at,
+    }
+    next.subjects = subjects
+  }
+  return { profile: next, changed: true }
+}
+
+/** Record or reuse the created-screenshot look for an existing saved subject. */
+export function rememberSubjectCreatedLook(profile, subject, look = {}, at = nowIso()) {
+  const existing = profile !== null && typeof profile === 'object' && !Array.isArray(profile) ? profile : {}
+  const key = subjectKey(subject)
+  if (key === '' || existing.subjects === null || typeof existing.subjects !== 'object') return existing
+  const previous = findSubjectProfile(existing, subject)
+  if (previous === undefined) return existing
+  const record = {
+    seed: typeof look.seed === 'string' && look.seed.trim() !== '' ? look.seed : '',
+    style: typeof look.style === 'string' && look.style.trim() !== '' ? look.style : '',
+    chrome: typeof look.chrome === 'string' ? look.chrome : '',
+  }
+  if (record.seed === '' || record.style === '') return existing
+  const oldLook = previous.createdLook !== null && typeof previous.createdLook === 'object' ? previous.createdLook : {}
+  if (oldLook.seed === record.seed && oldLook.style === record.style && oldLook.chrome === record.chrome) return existing
+  return {
+    ...existing,
+    version: 2,
+    subjects: {
+      ...existing.subjects,
+      [key]: {
+        ...previous,
+        createdLook: { ...record, updatedAt: at },
+        updatedAt: at,
+      },
+    },
+  }
+}
+
 /** Record a confirmed setup in the lab state. */
 export function confirmSetup(stateDir, setup) {
   const next = {
@@ -142,6 +227,7 @@ export function confirmSetup(stateDir, setup) {
     screenshotPolicy: normalizeScreenshotPolicy(setup.screenshotPolicy),
     confirmedAt: String(setup.confirmedAt ?? '') !== '' ? setup.confirmedAt : nowIso(),
     updatedAt: nowIso(),
+    ...(setup.profileSaved === true ? { profileSaved: true } : {}),
   }
   writeLabSetup(stateDir, next)
   return next

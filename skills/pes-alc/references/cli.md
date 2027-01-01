@@ -31,13 +31,13 @@ Claude Code may use `${CLAUDE_SKILL_DIR}/scripts/pes-alc.mjs`; other harnesses s
 
 | Variable | Effect |
 |---|---|
-| `PES_ALC_NAME`, `PES_ALC_SRN`, `PES_ALC_SUBJECT` | Default identity for this shell (lowest priority after payload and `.pes-alc/identity.json`). |
+| `PES_ALC_NAME`, `PES_ALC_SRN`, `PES_ALC_SUBJECT` | Default identity for this shell. Explicit payloads and the current lab's `.pes-alc/identity.json` come first; an env override wins over remembered subject/profile defaults. |
 | `PES_ALC_HOME` | Directory for the user `profile.json` (default `~/.pes-alc/`). |
 | `PES_ALC_DISPLAY_KIND` | Set to `virtual` when capturing inside Xvfb/CI so provenance records `displayKind: virtual` instead of `desktop`. |
 | `PES_ALC_SOFFICE` | Optional override path to a LibreOffice executable (used if found). |
 | `PES_ALC_BROWSER` | Optional absolute path to a Chromium-based browser for created screenshots (Chrome, Chromium or Edge are auto-detected when unset). |
 
-`--save` on a confirmed `setup` writes name/SRN/subject to `~/.pes-alc/profile.json`. Settings may also live in that file: `reportPage` (`A4` or `Letter`), `maxChunkWords`, `strictNumbers`, `injectionGuard`, `injectionStrict`, `reportPdf`, `terminalCols`, `terminalRows`.
+`--save` on a confirmed `setup` writes name/SRN/subject to `~/.pes-alc/profile.json` and records that subject's confirmed choices in a `subjects` map: a normalized subject key holds the latest confirmed name/SRN, `humanizerMode`, `screenshotPolicy`, and `createdLook` (`seed`, `style`, `chrome`) once the first created screenshot is taken. Subject keys normalize case/punctuation (`DBMS Lab` = `dbms-lab` = `dbms  lab`); the latest confirmed setup for a subject wins. Profile settings may also live in that file: `reportPage` (`A4` or `Letter`), `maxChunkWords`, `strictNumbers`, `injectionGuard`, `injectionStrict`, `reportPdf`, `terminalCols`, `terminalRows`. The CLI filters `subjects` out of its configuration injection; only the profile helpers read it.
 
 ## Commands
 
@@ -51,7 +51,7 @@ Prints Node version, platform, lab/state status, report output (DOCX always; PDF
 
 `pes-alc setup [--name <name>] [--srn <id>] [--subject <subject>] [--humanizer-mode manual|local] [--screenshot-policy real-only|created-allowed] [--confirmed] [--save]`
 
-Shows identity, prose method, screenshot policy, capture readiness and setup confirmation state. Without `--confirmed`, the setup stays unconfirmed. `--confirmed` requires name, SRN, subject, humanizer mode **and** a screenshot policy: `created-allowed` only when the user said YES to "Are faked/created terminal screenshots allowed?", `real-only` when they said NO. Never invent values or choose the screenshot answer. `--save` stores identity in the user profile. No section field exists.
+Shows identity, prose method, screenshot policy, capture readiness and setup confirmation state. Without `--confirmed`, the setup stays unconfirmed. `--confirmed` requires name, SRN, subject, humanizer mode **and** a screenshot policy: `created-allowed` only when the user said YES to "Are faked/created terminal screenshots allowed?", `real-only` when they said NO. Never invent values or choose the screenshot answer. `--save` stores identity plus the subject's confirmed choices; a later setup for that subject displays them under **Remembered** as suggestions only. They never fill or confirm a fresh lab's humanizer mode or screenshot policy automatically — ask the user and pass explicit values. `doctor` lists remembered subjects. No section field exists.
 
 Example:
 ```bash
@@ -98,7 +98,7 @@ Real terminal-window capture. Supports macOS Terminal.app + `screencapture`, Lin
 
 Exactly four base report styles are available: `mac-dark` (macOS Terminal Pro, solid black), `mac-light` (macOS Terminal Basic, solid white), `linux-dark` (Linux base dark, solid aubergine) and `linux-light` (Linux base light, solid white). The first created capture in a lab fixes one of them in `.pes-alc/created-appearance.json`, including its base palette, titlebar, monospace font, geometry/shadow, DPR (1x–2x), visible cursor and bundled CC0/public-domain wallpaper; no Windows style, fancy colour themes, dock, taskbar or menu bar are used. Every later capture in that lab reuses the same look and varies only independent per-edge crops (50–95% of each wallpaper margin, leaving narrow wallpaper slivers and the whole window intact) and off-centre placement.
 
-Each capture writes a standalone HTML page, renders it via headless Chrome/Chromium/Edge, commits it with `source: created`, and records `created: true`, `consent: created-allowed`, `seed`, `appearance` (with measured `appearance.resolved` layout), `transcriptFile`, `transcriptSha256`, `htmlFile`, `title` and `grid`.
+Default window titles are identity-aware: the confirmed first name lowercased and subject slug produce e.g. `samarth — -zsh — 120×30` on a macOS style or `samarth: ~/operating-systems-lab` on a Linux style; `--title` overrides it. Old saved looks with the former hard-coded titles migrate on next capture without changing seed/style. Transcript prompt text stays user-supplied and is never rewritten. Each capture writes a standalone HTML page, renders it via headless Chrome/Chromium/Edge, commits it with `source: created`, and records `created: true`, `consent: created-allowed`, `seed`, `appearance` (with measured `appearance.resolved` layout), `transcriptFile`, `transcriptSha256`, `htmlFile`, `title` and `grid`.
 
 On first use, `--seed` (1–64 characters: letters, digits, dot, underscore, colon or hyphen) sets the report look seed; if omitted a fresh 128-bit seed is generated and saved. `--style` accepts `auto`, `macos`, `gnome`/`linux` or an exact style id (`mac-dark`, `mac-light`, `linux-dark`, `linux-light`) on first use. Later captures omit both flags or repeat the same values; conflicting values are refused. To start a new look for the report, remove `.pes-alc/created-appearance.json`. The same HTML/CSS/JS pipeline runs on every OS; installed font fallbacks can differ. If no browser is found, it prints the HTML page path for a harness browser screenshot, then commit that with `--source created`.
 
@@ -134,7 +134,7 @@ On first use, `--seed` (1–64 characters: letters, digits, dot, underscore, col
 
 `pes-alc prose lint --text-file .pes-alc/draft-j1.txt [--id j1]` — deterministic voice lint; with `--id`, also checks facts/numbers against that chunk source.
 
-`pes-alc prose submit --mode local --json @.pes-alc/items.json` — submit `[{"id":"j1","text":"..."}]`. Single chunk: `--mode local --id j1 --text-file .pes-alc/draft-j1.txt`. Only drafts that pass the fact and voice checks are accepted; each accepted rewrite then gets one automatic TypoGen type-noise pass with a fresh random strength in `0.004–0.01` (letters only; numbers/punctuation stay exact) and the strength/seed are persisted.
+`pes-alc prose submit --mode local --json @.pes-alc/items.json` — submit `[{"id":"j1","text":"..."}]`. Single chunk: `--mode local --id j1 --text-file .pes-alc/draft-j1.txt`. Only drafts that pass the fact and voice checks are accepted; each accepted rewrite then gets one automatic TypoGen type-noise pass with a fresh random strength in `0.0005–0.0015` (letters only; numbers/punctuation stay exact) and the strength/seed are persisted.
 
 `pes-alc prose apply` — write accepted results into `.pes-alc/report.json`; prints how many accepted chunks carry inject-typo type noise.
 

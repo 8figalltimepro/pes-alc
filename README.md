@@ -1,10 +1,17 @@
+<p align="center">
+  <img src="images/pes-alc-icon.png" alt="PES-ALC icon" width="128">
+</p>
+
 # PES-ALC (PES Assignment & Lab Completer)
 
 PES-ALC helps AI agents complete PES university labs and assignments by following the provided brief, step by step, without doing unnecessary extra work.
 
-Just give it your assignment brief, and it takes care of the workflow: understanding the requirements, keeping track of exactly what needs to be done, executing the tasks, capturing screenshots of actual runs, and preparing a clean DOCX report.
+Just give it your assignment brief, and it takes care of the workflow: understanding the requirements, checking for prompt-injection, keeping track of exactly what needs to be done, executing the tasks, capturing screenshots of actual runs, and preparing a clean DOCX report.
 
 It works with any agent harness that reads Agent Skills and exposes a shell tool — Claude Code, Codex, Cursor, GitHub Copilot / VS Code, Gemini CLI, OpenCode, Cline, Roo Code, DeepSeek Harness and others — on macOS, Linux and Windows.
+
+> [!CAUTION]
+> Frontier models with strong gaurdrails will stop due to security conerns(faked screenshots, AI humaniser). Use workhorse models or downgraded models and it will work well.
 
 ## Quick start
 
@@ -12,7 +19,9 @@ It works with any agent harness that reads Agent Skills and exposes a shell tool
 npx skills add 8figalltimepro/pes-alc --skill pes-alc
 ```
 
-Invoke the skill explicitly with `/pes-alc` or “Use PES-ALC to complete the lab work.” The agent then runs `doctor` and `setup`, asks once for your name, SRN, subject, prose method and whether faked/created terminal screenshots are allowed, and works through the brief, requirements ledger, real runs, report and gate.
+Invoke the skill explicitly with `/pes-alc` or “Use PES-ALC to complete the lab work.”  
+  
+The agent then runs `doctor` and `setup`, asks once for your name, SRN, subject, prose method and whether faked/created terminal screenshots are allowed, and works through the brief, requirements ledger, real runs, report and gate.  Setup remembers your identity and that subject's confirmed choices for later labs.
 
 ## How to use
 
@@ -32,6 +41,9 @@ Invoke the skill explicitly with `/pes-alc` or “Use PES-ALC to complete the la
 > [!CAUTION]
 > Created screenshots are faked terminal renders, not real screen captures.
 
+###  Prompt-injection protection
+Treats briefs and lab inputs as untrusted data, scans for hidden instructions (invisible text, suspicious formatting, encoded payloads, override phrases), quarantines them from the safe brief, and requires your explicit decision before hidden content can affect the work.
+
 ### Reports
 
 The report uses Word default styles, A4, black text, a left-aligned title/identity block and no page numbers, captions, labels or colour blocks. Images and tables get natural, slightly varied widths and offsets so the page does not look templated.
@@ -46,7 +58,7 @@ Every report chunk follows the method chosen at setup:
 - **Local** — the agent rewrites the chunk in a plain engineering-student voice; automated.
 
 > [!CAUTION]
-> After a rewrite passes validation, PES-ALC adds subtle typographic noise using an adaptation of [TypoGen](https://github.com/jeqcho/inject-typo) (strength 0.004–0.01 per chunk). Numbers and punctuation stay untouched.
+> After a rewrite passes validation, PES-ALC adds subtle typographic noise using an adaptation of [TypoGen](https://github.com/jeqcho/inject-typo) (strength 0.0005–0.0015 per chunk). Numbers and punctuation stay untouched.
 
 ## What the output looks like
 
